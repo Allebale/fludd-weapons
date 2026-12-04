@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **No wall bumps (setting, off by default):** flying into a wall fast in the air no longer knocks Mario back off it, dazed; he slides on along the wall instead. The wall slide you wall jump from stays as it was.
+
 ## 1.4.1
 
 - **Back in, from the 1.3.1 and 1.3.2 pre-releases** (1.4.0 left them out by mistake): shooter aim in

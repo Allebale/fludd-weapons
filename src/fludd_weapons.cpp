@@ -105,6 +105,7 @@ static int goopIce(void) { return s_goop && s_goop->set.ice ? 1 : 0; }
 static const FluddWeaponsGoop s_goopService = {sizeof(FluddWeaponsGoop), goopSetIce, goopIce};
 
 struct FluddWeapons : sms::Mod {
+	float bumpYaw = 0, bumpSpeed = 0; // Mario's facing and speed last tick ("no_wall_bump")
 	using sms::Mod::Mod;
 	~FluddWeapons() { s_goop = nullptr; }
 	// a weapon's name, black goop's as ice when it is
@@ -898,6 +899,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rocket_jump_cry_volume", "Mario's cry volume (percent)", 40, 1, 100, 1);
 		preset.optionBool("enemy_hearts", "Bazooka defeats drop a heart with rocket jumps on", true);
 		preset.optionNumber("rocket_jump_power", "Bazooka rocket jump strength (percent)", 130, 10, 300, 10);
+		preset.optionBool("no_wall_bump", "Mario never bumps off walls in the air (he slides along them)", false);
 		preset.optionNumber("rocket_jump_power_third", "Bazooka rocket jump height in third person (percent)", 150, 10, 300, 10);
 		preset.optionBool("rifle_coin_magnet", "Enemies defeated with the Rifle's scope send their coins to you", true);
 		preset.optionBool("shoulder_aim", "Shooter aim in third person (hold L, aim with the mouse)", true);
@@ -1041,6 +1043,45 @@ struct FluddWeapons : sms::Mod {
 			magnet.stageLoaded();
 		});
 		on(SMS_EV_STAGE_START, [this](SmsEvent&) { playing = true; });
+		// "no_wall_bump": flying into a wall fast in the air (a rocket jump's, say), the game knocks Mario back
+		// off it, dazed (MARIO_STATUS_JUMP_SHORT_BACK_DOWN, from a jump). With it on that's refused: he keeps
+		// his jump, and his speed goes on along the wall, the part of it that went into the wall dropped.
+		// (The wall slide he can wall jump from, MARIO_STATUS_WALL_SLIDE, stays the game's.)
+		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick&) {
+			SmsPlayer p;
+			if (api().player && api().player->get && api().player->get(&p))
+				bumpYaw = p.yaw, bumpSpeed = p.forward_speed;
+		});
+		on<SmsEvPlayerStatus>(SMS_EV_PLAYER_STATUS, [this](SmsEvPlayerStatus& e) -> int {
+			if (e.to != 0x208B0u || !(e.from & 0x800u) || !setting("no_wall_bump", 0))
+				return SMS_CONTINUE;
+			const SmsPlayerApi* pl = api().player;
+			SmsPlayer p;
+			if (!pl || !pl->get || !pl->get(&p))
+				return SMS_CONTINUE;
+			const float a = bumpYaw / 57.29578f;
+			float dx = sinf(a), dz = cosf(a), speed = 0;
+			SmsVec3 n = {0, 0, 0}, waist = {p.position.x, p.position.y + 60.0f, p.position.z};
+			if (SHOTS_HAS(api().game, SmsGameApi, wall_at) && api().game->wall_at(&waist, 90.0f, &n)) {
+				const float nl = sqrtf(n.x * n.x + n.z * n.z);
+				if (nl > 0.01f) {
+					const float nx = n.x / nl, nz = n.z / nl, into = dx * nx + dz * nz;
+					if (into < 0) { // (heading into it: that part off)
+						dx -= into * nx, dz -= into * nz;
+						const float tl = sqrtf(dx * dx + dz * dz);
+						speed = bumpSpeed * tl;
+						if (tl > 0.01f)
+							dx /= tl, dz /= tl;
+					} else
+						speed = bumpSpeed;
+				}
+			}
+			if (SHOTS_HAS(pl, SmsPlayerApi, set_yaw))
+				pl->set_yaw(atan2f(dx, dz) * 57.29578f);
+			if (pl->set_forward_speed)
+				pl->set_forward_speed(speed);
+			return SMS_CANCEL;
+		});
 		// a nozzle picked up (out of its box or lying in the stage), not getting off Yoshi (his juice
 		// to the hover) nor a nozzle the stage or a cutscene gives
 		on<SmsEvPlayerNozzle>(SMS_EV_PLAYER_NOZZLE, [this](SmsEvPlayerNozzle& e) -> int {
