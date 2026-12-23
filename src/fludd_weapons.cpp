@@ -17,6 +17,7 @@
 #include "goop.h"
 #include "coins.h"
 #include "aim.h"
+#include "rocket_aim.h"
 
 // the weapons (the menu's): the mod's own numbers
 enum { W_NORMAL = 0, W_SHOTGUN = 1, W_RIFLE = 2, W_BAZOOKA = 3, W_SMG = 4, W_FIRE_GOOP = 5, W_ELECTRIC_GOOP = 6, W_BLACK_GOOP = 7,
@@ -118,6 +119,7 @@ struct FluddWeapons : sms::Mod {
 	bool modelsMade = false;
 	coins::Magnet magnet;       // the Rifle's Coin Magnet
 	aim::Shoulder shoulder;     // the shoulder aim (a third-person shooter's)
+	rocket_aim::Aim rocketAim;  // carried rockets fired to the middle of the screen ("rocket_aim")
 	int aimKey = -1;            // its key (key.aim; none by default: L is the controller's)
 	double lastCamera = 0;
 	float muzzleOf[2][3] = {};  // each player's pack's gun's muzzle, as last placed (third person)
@@ -900,6 +902,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("enemy_hearts", "Bazooka defeats drop a heart with rocket jumps on", true);
 		preset.optionNumber("rocket_jump_power", "Bazooka rocket jump strength (percent)", 130, 10, 300, 10);
 		preset.optionBool("no_wall_bump", "Mario never bumps off walls in the air (he slides along them)", false);
+		preset.optionBool("rocket_aim", "Carried rockets fly to the middle of the screen", true);
 		preset.optionNumber("rocket_jump_power_third", "Bazooka rocket jump height in third person (percent)", 150, 10, 300, 10);
 		preset.optionBool("rifle_coin_magnet", "Enemies defeated with the Rifle's scope send their coins to you", true);
 		preset.optionBool("shoulder_aim", "Shooter aim in third person (hold L, aim with the mouse)", true);
@@ -1092,6 +1095,8 @@ struct FluddWeapons : sms::Mod {
 		// the bazooka with the rocket jump keys held: Mario's own voice (MSD_SE_MA_VO_* to MSD_SE_MV_*)
 		// left out, so his rocket jump's cries play alone
 		on<SmsEvSound>(SMS_EV_SOUND, [this](SmsEvSound& e) -> int {
+			if (setting("rocket_aim", 1)) // a carried rocket fired (Pinna Park's coaster, Eclipse's missiles)
+				rocketAim.api = &api(), rocketAim.onSound(e);
 			if (!ownShots() || e.id < 0x7800u || e.id > 0x792Fu)
 				return SMS_CONTINUE;
 			For f(*this, 0);
@@ -1100,6 +1105,12 @@ struct FluddWeapons : sms::Mod {
 		// with "Weapons come from nozzles": burned (fire, fire goop) gives the Fire goop, shocked
 		// (electric goop, an electric enemy) the Electric goop, for the rest of the stage
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
+			if (rocketAim.wait > 0) { // the rocket just fired, given its speed: to the middle of the screen
+				SmsPlayer m = SmsPlayer();
+				m.size      = sizeof m;
+				if (api().player->get(&m) && m.valid)
+					rocketAim.tick(m.position);
+			}
 			if (!setting("weapons_from_nozzles", 1) || !playing)
 				return;
 			const int coins = api().game->coins ? api().game->coins() : 0;

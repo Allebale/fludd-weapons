@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Carried rockets fly to the middle of the screen** (setting, On): the bottle rockets FLUDD carries on its nozzle (Pinna Park's roller coaster, Super Mario Eclipse's Warship Island and Mario's dream) went the way the nozzle's model happened to point, with Mario's speed and their fall pulling them aside. Now each one is aimed, as it is fired, at what the middle of the screen shows, its fall counted in.
 - **3D Grass on every Remastered build:** goop found Remastered's grass only where it sat two places after the game's own tables; on a Remastered build with mod API 1.9 (custom levels, parts, bodies) it is further on, and pressing and burning the grass did nothing. It is now looked for by its mark wherever it is. Other games are as before.
 - **No wall bumps (setting, off by default):** flying into a wall fast in the air no longer knocks Mario back off it, dazed; he slides on along the wall instead. The wall slide you wall jump from stays as it was.
 
