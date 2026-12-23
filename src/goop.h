@@ -82,9 +82,10 @@ struct V3 {
 #define GOOP_HAS(t, T, f) ((t) && (t)->size >= offsetof(T, f) + sizeof(void*) && (t)->f)
 
 // Super Mario Sunshine Remastered's 3D Grass, for a mod's effects on it (its SDK's api->grass). This
-// mod is built with the game's own SDK, which has no such table: Remastered keeps it two pointers
-// after `models` (after its `reflections`), with a magic to tell it by. On any other game it is not
-// there, and the goop leaves the grass alone.
+// mod is built with the game's own SDK, which has no such table: Remastered keeps it last, after its
+// `reflections`, with a magic to tell it by. Where it is moves as the game's own tables grow (two pointers
+// after `models` on mod API 1.8, five on 1.9 with parts, levels and bodies), so every pointer after
+// `models` is looked at for the magic. On any other game it is not there, and the goop leaves the grass alone.
 struct GrassApi {
 	uint32_t size, magic;
 	void (*press)(float x, float y, float z, float r);
@@ -95,11 +96,14 @@ struct GrassApi {
 };
 inline const GrassApi* grassOf(const SmsApi* api)
 {
-	const size_t at = offsetof(SmsApi, models) + 2 * sizeof(void*);
-	if (!api || api->size < at + sizeof(void*))
+	if (!api)
 		return 0;
-	const GrassApi* g = *(const GrassApi* const*)((const char*)api + at);
-	return g && g->size >= sizeof(GrassApi) && g->magic == 0x53524747u ? g : 0;
+	for (size_t at = offsetof(SmsApi, models) + sizeof(void*); at + sizeof(void*) <= api->size; at += sizeof(void*)) {
+		const GrassApi* g = *(const GrassApi* const*)((const char*)api + at);
+		if (g && g->size >= sizeof(GrassApi) && g->magic == 0x53524747u)
+			return g;
+	}
+	return 0;
 }
 
 // The game's api->parts table where it has one (Allebale's snowman-enemy game, not Chase's stable one): found by

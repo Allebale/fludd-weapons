@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **3D Grass on every Remastered build:** goop found Remastered's grass only where it sat two places after the game's own tables; on a Remastered build with mod API 1.9 (custom levels, parts, bodies) it is further on, and pressing and burning the grass did nothing. It is now looked for by its mark wherever it is. Other games are as before.
 - **No wall bumps (setting, off by default):** flying into a wall fast in the air no longer knocks Mario back off it, dazed; he slides on along the wall instead. The wall slide you wall jump from stays as it was.
 
 ## 1.4.1
