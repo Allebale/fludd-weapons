@@ -298,7 +298,7 @@ struct Gun {
 	// oval (`grow` more round it): put out of the other one, mirrored across it as Mario is, `out` from its
 	// surface. `touch`: how far from the surface it counts as there (a drop lands with its middle that far
 	// up: coming in at a slant it never gets nearer). Returns which portal it came out of (0 blue, 1 orange), -1 none.
-	int pass(const V& p, const V& v, float ahead, float grow, float out, V* np, V* nv, float touch = 0.0f) const
+	int pass(const V& p, const V& v, float ahead, float grow, float out, V* np, V* nv, float touch = 0.0f, float leastOut = 0.0f) const
 	{
 		if (!portal[0].on || !portal[1].on)
 			return -1;
@@ -319,7 +319,16 @@ struct Gun {
 			const float er = dr / (kHalfW + grow), eu = du / (kHalfH + grow);
 			if (er * er + eu * eu >= 1.0f)
 				continue;
-			*nv = b.n * (-vn) + b.right * (-v.dot(a.right)) + b.up * v.dot(a.up);
+			float on = -vn, vr = -v.dot(a.right), vu = v.dot(a.up);
+			const float sp = v.len();
+			// between a floor and a wall its going along one becomes going up or down the other: water would only
+			// run up the wall, so then it comes out mostly straight out of it
+			const float least = fabsf(a.n.dot(b.n)) < 0.5f && leastOut > 0.0f ? 0.75f : leastOut;
+			if (on < least * sp) { // skimming out along its surface it would hit it at once: turned out a bit
+				const float keep = sqrtf(fmaxf(0.0f, sp * sp - least * sp * least * sp)) / fmaxf(0.001f, sqrtf(vr * vr + vu * vu));
+				on = least * sp, vr *= keep, vu *= keep;
+			}
+			*nv = b.n * on + b.right * vr + b.up * vu;
 			*np = b.pos + b.n * out + b.right * (-dr) + b.up * du;
 			return 1 - i;
 		}
@@ -340,7 +349,7 @@ struct Gun {
 				continue;
 			V np, nv;
 			const V v(d.velocity);
-			const int o = pass(V(d.position), v, 2.0f, 4.0f, 12.0f + v.len() * 0.5f, &np, &nv, 40.0f);
+			const int o = pass(V(d.position), v, 2.0f, 4.0f, 50.0f + v.len() * 0.5f, &np, &nv, 40.0f, 0.3f);
 			if (o < 0)
 				continue;
 			d.position = np.s(), d.velocity = nv.s();
@@ -395,7 +404,7 @@ struct Gun {
 			// a bigger entry also reaches further out in front of it, more the faster he comes (a tick ahead)
 			const float ahead = (entry - 1.0f) * (60.0f + (vn < 0 ? -vn : 0.0f));
 			if (floor)
-				go = dn < 30.0f + ahead && dn > -80.0f && vn <= 0.5f;
+				go = dn < 30.0f + ahead + (vn < 0.0f ? -vn * 1.5f : 0.0f) && dn > -80.0f && vn <= 0.5f; // falling fast: a tick and a half ahead, before the floor stops him
 			else if (ceiling)
 				go = dn < 40.0f + ahead && dn > -80.0f && vn < -0.5f;
 			else
@@ -458,8 +467,8 @@ struct Gun {
 			}
 			warpedOut[player] = 1 - i;
 			burst(b.pos, b.n, 1 - i, 6, 300.0f);
-			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick", player + 1,
-			               i ? "orange" : "blue", out.len());
+			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick (in %.0f %.0f %.0f, %s, status 0x%X)", player + 1,
+			               i ? "orange" : "blue", out.len(), vel.x, vel.y, vel.z, m.on_ground ? "on the ground" : "in the air", m.status);
 			return;
 		}
 	}

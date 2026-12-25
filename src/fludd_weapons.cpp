@@ -1410,7 +1410,7 @@ struct FluddWeapons : sms::Mod {
 			draw().text(r.x + 10, r.y + 6, 14, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, text);
 		});
 
-		info("loaded");
+		info("loaded (test build " __DATE__ " " __TIME__ ")");
 		return 0;
 	}
 

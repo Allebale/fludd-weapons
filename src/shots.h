@@ -173,6 +173,8 @@ struct Engine {
 	// Mario thrown by a rocket jump: steered in the air (as Team Fortress 2's) till he lands
 	bool rocketAir = false;
 	float rocketVX = 0, rocketVZ = 0, rocketTop = 0;
+	double rocketAt = -100; // the last rocket jump
+	double portalLogUntil = 0;
 
 	// enemies popped in the air: their model swells and pops to nothing
 	struct Pop {
@@ -1555,6 +1557,7 @@ struct Engine {
 		SmsVec3 v = V(hx, (inAir && m.velocity.y > 0.0f ? m.velocity.y : 0.0f) + up, hz).s();
 		api->player->set_velocity(&v);
 		rocketAir = true;
+		rocketAt  = time;
 		rocketVX  = hx, rocketVZ = hz;
 		rocketTop = h > 30.0f ? h : 30.0f;
 		steer(h, hx, hz);
@@ -1608,8 +1611,11 @@ struct Engine {
 	// Mario sent through a portal while flying from a rocket jump: his flight goes on the way he comes out
 	void rocketPortal(const V& out)
 	{
-		if (!rocketAir)
+		// (he may have touched the floor round a floor portal just before going in: the flight goes on)
+		if (!rocketAir && time - rocketAt > 8.0)
 			return;
+		rocketAir = true;
+		portalLogUntil = time + 1.0;
 		rocketVX = out.x, rocketVZ = out.z;
 		const float h = sqrtf(out.x * out.x + out.z * out.z);
 		if (h > rocketTop)
@@ -1662,6 +1668,9 @@ struct Engine {
 			vx *= rocketTop / v, vz *= rocketTop / v;
 		rocketVX = vx, rocketVZ = vz;
 		steer(sqrtf(vx * vx + vz * vz), vx, vz);
+		if (time < portalLogUntil)
+			api->core->log(mod, SMS_LOG_INFO, "rocket flight out of a portal: across %.0f (top %.0f), up %.0f, game speed %.0f",
+			               sqrtf(vx * vx + vz * vz), rocketTop, m.velocity.y, m.forward_speed);
 	}
 
 	// An enemy shot in the air pops: water bursts out of it, big blobs fly out like pieces (mostly the
