@@ -296,8 +296,9 @@ struct Gun {
 
 	// Something at `p` going `v` (units a tick) that reaches an open portal within `ahead` ticks, inside its
 	// oval (`grow` more round it): put out of the other one, mirrored across it as Mario is, `out` from its
-	// surface. Returns which portal it came out of (0 blue, 1 orange), -1 none.
-	int pass(const V& p, const V& v, float ahead, float grow, float out, V* np, V* nv) const
+	// surface. `touch`: how far from the surface it counts as there (a drop lands with its middle that far
+	// up: coming in at a slant it never gets nearer). Returns which portal it came out of (0 blue, 1 orange), -1 none.
+	int pass(const V& p, const V& v, float ahead, float grow, float out, V* np, V* nv, float touch = 0.0f) const
 	{
 		if (!portal[0].on || !portal[1].on)
 			return -1;
@@ -310,7 +311,7 @@ struct Gun {
 			const float dn = (p - a.pos).dot(a.n);
 			if (dn < -grow - 5.0f)
 				continue; // behind it
-			const float t = dn > 0.0f ? dn / -vn : 0.0f;
+			const float t = dn > touch ? (dn - touch) / -vn : 0.0f;
 			if (t > ahead)
 				continue; // not there yet
 			const V c = p + v * t - a.pos;
@@ -339,7 +340,7 @@ struct Gun {
 				continue;
 			V np, nv;
 			const V v(d.velocity);
-			const int o = pass(V(d.position), v, 2.0f, 4.0f, 12.0f + v.len() * 0.5f, &np, &nv);
+			const int o = pass(V(d.position), v, 2.0f, 4.0f, 12.0f + v.len() * 0.5f, &np, &nv, 40.0f);
 			if (o < 0)
 				continue;
 			d.position = np.s(), d.velocity = nv.s();
