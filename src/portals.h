@@ -72,7 +72,10 @@ struct Gun {
 	double noFallUntil[2] = {-10, -10}; // out of a portal: no fall damage till then
 	bool noFall(double now) const { return now < noFallUntil[0] || now < noFallUntil[1]; }
 	V airVel[2];
-	float airTop[2] = {-1e9f, -1e9f};
+	float freeVel[2] = {0, 0}, gravity[2] = {24.0f, 24.0f}; // a second
+	float gStartV[2] = {0, 0};
+	double gStartAt[2] = {-1.0, -1.0};
+	double freeAt[2] = {0, 0};
 	double airAt[2] = {-10, -10};
 	int warpedOut[2] = {-1, -1}; // the portal a player last came out of (not gone into again until away from it)
 	bool upWas[2] = {false, false};
@@ -361,6 +364,42 @@ struct Gun {
 		}
 	}
 
+	// Each tick (portals or not): how fast he would be falling without the game's limit of 75 a frame (its
+	// gravity, 0.8 a frame each frame, carried on past it); in the air only, his own speed while under it
+	void freeFall(int player, double now)
+	{
+		SmsPlayer m = SmsPlayer();
+		m.size      = sizeof m;
+		const double was = freeAt[player];
+		freeAt[player]   = now;
+		if (!api->player->get(&m) || !m.valid)
+			return;
+		if (!m.on_ground) {
+			// the game's own gravity a tick, as it is (a mod of the game's moves may change it), from his speed
+			// falling under the limit
+			// (a second: ticks may come more often than the game moves him)
+			if (m.velocity.y < -5.0f && m.velocity.y > -74.0f) {
+				if (gStartAt[player] < 0.0)
+					gStartAt[player] = now, gStartV[player] = m.velocity.y;
+				else if (now - gStartAt[player] > 0.3) {
+					const float g = (gStartV[player] - m.velocity.y) / (float)(now - gStartAt[player]);
+					if (g > 5.0f && g < 120.0f)
+						gravity[player] = g;
+				}
+			} else
+				gStartAt[player] = -1.0;
+			if (m.velocity.y > -74.0f || now - was > 0.2)
+				freeVel[player] = m.velocity.y;
+			else
+				freeVel[player] -= gravity[player] * (float)(now - was);
+			airVel[player] = V(m.velocity), airAt[player] = now;
+		} else {
+			gStartAt[player] = -1.0;
+			if (now - airAt[player] > 0.15)
+				freeVel[player] = 0.0f;
+		}
+	}
+
 	// the selected player through a portal, when he is in one of a linked pair moving in
 	void warp(int player, double now)
 	{
@@ -372,6 +411,7 @@ struct Gun {
 			if (api->player->get(&f) && f.valid)
 				api->player->set_fall_start(f.position.y);
 		}
+		freeFall(player, now);
 		if (!portal[0].on || !portal[1].on || now - warpedAt[player] < 0.25)
 			return;
 		SmsPlayer m = SmsPlayer();
@@ -386,26 +426,14 @@ struct Gun {
 			vel = V(sinf(yaw) * m.forward_speed, vel.y, cosf(yaw) * m.forward_speed);
 		// falling: his speed kept; just landed (the floor round a floor portal caught him a moment before):
 		// the fall's speed, not the landing's stop
-		if (!m.on_ground) {
-			airVel[player] = V(m.velocity), airAt[player] = now;
-			if (m.position.y > airTop[player])
-				airTop[player] = m.position.y; // the top of this fall
-		} else if (now - airAt[player] < 0.15 && airVel[player].y < -10.0f)
+		if (m.on_ground && now - airAt[player] < 0.15 && airVel[player].y < -10.0f)
 			vel = airVel[player];
-		else
-			airTop[player] = m.position.y;
-		// a long fall's speed: the game holds a fall to 75 a frame, so a fall from high up (a rocket jump's) comes
-		// out as fast as that height would make it without that limit (its gravity, 0.8 a frame each frame)
-		const float fell = airTop[player] - m.position.y;
-		if (vel.y < -60.0f && fell > 0.0f) {
-			float ideal = sqrtf(2.0f * 0.8f * fell);
-			if (ideal > 220.0f)
-				ideal = 220.0f;
-			if (ideal > -vel.y)
-				vel.y = -ideal;
-		}
-		if (haveGlide && glideVX * glideVX + glideVZ * glideVZ > vel.x * vel.x + vel.z * vel.z)
-			vel = V(glideVX, vel.y, glideVZ); // gliding on black goop: that speed, not his own step
+		if (m.on_ground && now - airAt[player] < 0.15 && freeVel[player] < vel.y)
+			vel.y = freeVel[player];
+		// a long fall's speed: the game holds a fall to 75 a frame, so past that it goes in as fast as the fall
+		// would be without that limit (freeFall, counted every tick)
+		if (vel.y < -60.0f && freeVel[player] < vel.y)
+			vel.y = freeVel[player] < -220.0f ? -220.0f : freeVel[player];
 		for (int i = 0; i < 2; i++) {
 			const Portal& a = portal[i];
 			const Portal& b = portal[1 - i];
@@ -473,7 +501,7 @@ struct Gun {
 					api->audio->play_clip(kPortalOutOrangePcm, kPortalOutOrangeFrames, kPortalOutRate, 0.8f);
 			}
 			warpedAt[player]  = now;
-			airTop[player] = at.y; // the next fall counts from here
+			freeVel[player] = out.y;
 			warped = true, outVel = out, outPos = at;
 			noFallUntil[player] = now + 5.0;
 			// the First Person mod's view turned with him: wall to wall by as much as the way in is turned
@@ -493,8 +521,8 @@ struct Gun {
 			}
 			warpedOut[player] = 1 - i;
 			burst(b.pos, b.n, 1 - i, 6, 300.0f);
-			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick (in %.0f %.0f %.0f, %s, status 0x%X)", player + 1,
-			               i ? "orange" : "blue", out.len(), vel.x, vel.y, vel.z, m.on_ground ? "on the ground" : "in the air", m.status);
+			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick (in %.0f %.0f %.0f, falling free %.0f, gravity %.0f a second, %s, status 0x%X)", player + 1,
+			               i ? "orange" : "blue", out.len(), vel.x, vel.y, vel.z, freeVel[player], gravity[player], m.on_ground ? "on the ground" : "in the air", m.status);
 			return;
 		}
 	}
