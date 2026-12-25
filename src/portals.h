@@ -337,8 +337,11 @@ struct Gun {
 			const SmsVec3 p = at.s();
 			api->player->set_position(&p);
 			const float h = sqrtf(out.x * out.x + out.z * out.z);
-			if (!firstPerson)
-				; // third person: he keeps facing the way he went in
+			// third person on a game without camera->behind: he keeps facing the way he went in (the camera
+			// stays where it was); with it he faces out and the camera is put behind him
+			const bool camTurns = !firstPerson && api->camera && SMS_API_HAS(api->camera, behind) && api->camera->behind;
+			if (!firstPerson && !camTurns)
+				;
 			else if (h > 1.0f)
 				api->player->set_yaw(atan2f(out.x, out.z) * (180.0f / 3.14159265f));
 			else if (!bFloor && !bCeiling)
@@ -359,6 +362,12 @@ struct Gun {
 			warped = true, outVel = out, outPos = at;
 			// the First Person mod's view turned with him: wall to wall by as much as the way in is turned
 			// into the way out, out of a wall from a floor or ceiling looking out of it
+			if (camTurns) { // the camera behind him, looking the way he faces now
+				SmsPlayer o = SmsPlayer();
+				o.size      = sizeof o;
+				if (api->player->get(&o) && o.valid)
+					api->camera->behind(o.yaw);
+			}
 			if (firstPerson && !bFloor && !bCeiling) {
 				const float outYaw = atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f);
 				if (!floor && !ceiling)

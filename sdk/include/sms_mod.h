@@ -1347,6 +1347,8 @@ typedef struct SmsCameraApi {
 	   when it is in front of the camera. depth (may be NULL): distance along
 	   the view. */
 	int (*world_to_canvas)(const SmsVec3* p, float* x, float* y, float* depth);
+	/* (game snowman-enemy 2026.12.25; check size) The camera put behind Mario at once, looking along yaw. */
+	int (*behind)(float yaw);
 } SmsCameraApi;
 
 typedef enum SmsAnchor {
