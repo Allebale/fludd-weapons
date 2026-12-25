@@ -159,6 +159,7 @@ struct FluddWeapons : sms::Mod {
 		double zoomedAt  = 0;       // when the zoom came on (the scope comes in with it)
 		bool upWasDown = false, rightWasDown = false, leftWasDown = false;
 		bool rWas = false; // R last tick (the Portal gun fires once a press)
+		bool lHeld = false, lWas = false; // L (LT) with the Portal gun out: its orange portal
 	};
 	Player ps[2];
 	int cur = 0; // the player being worked on
@@ -974,7 +975,12 @@ struct FluddWeapons : sms::Mod {
 		on<SmsEvPadRead>(SMS_EV_PAD_READ, [this](SmsEvPadRead& r) {
 			if (!r.pads)
 				return;
-			if (players() == 1 && setting("shoulder_aim", 1)) // the shoulder aim's button, and while aiming the stick
+			bool portalOut = false; // (L is the Portal gun's orange portal then, not the shoulder aim)
+			{
+				For f(*this, 0);
+				portalOut = weaponNow() == W_PORTAL;
+			}
+			if (players() == 1 && setting("shoulder_aim", 1) && !portalOut) // the shoulder aim's button, and while aiming the stick
 				shoulder.padRead(r.pads[0], aimKey > 0 && api().input->key_down(aimKey));
 			else
 				shoulder.held = false;
@@ -1232,8 +1238,11 @@ struct FluddWeapons : sms::Mod {
 				eng.playerTurn(pl, shotWeapon(w) ? w : 0, P().rHeld && fireNow, s.first_person && s.held,
 				               eng.cur(w), eng.curSettings(w));
 				drawModels(pl, w, s);
-				if (w == W_PORTAL && P().rHeld && !P().rWas && fireNow) // the Portal gun: a shot a press
-					firePortal(pl, s, -1);
+				if (w == W_PORTAL && P().rHeld && !P().rWas && fireNow) // the Portal gun: R (RT) blue, L (LT) orange
+					firePortal(pl, s, 0);
+				else if (w == W_PORTAL && P().lHeld && !P().lWas && fireNow)
+					firePortal(pl, s, 1);
+				P().lWas = P().lHeld && w == W_PORTAL;
 				if (w == W_PORTAL && pl == 0 && fireNow) { // left click blue, right click orange
 					if (mouseLeft > 0 && api().input->key_pressed(mouseLeft))
 						firePortal(pl, s, 0);
@@ -1423,6 +1432,13 @@ struct FluddWeapons : sms::Mod {
 	void padRead(SmsPadStatus& s)
 	{
 		bool& rHeld = P().rHeld;
+		// the Portal gun's L (LT): its orange portal, not the game's L (R, RT, its blue one)
+		P().lHeld = false;
+		if (weaponNow() == W_PORTAL && canFire()) {
+			P().lHeld = (s.buttons & SMS_PAD_L) || s.trigger_l >= 60;
+			s.buttons &= (uint16_t)~SMS_PAD_L;
+			s.trigger_l = 0;
+		}
 		// the Portal gun's clicks (player 1's: the keyboard and mouse): not a jump (A) or a dive (B) as well
 		if (cur == 0 && weaponNow() == W_PORTAL && canFire()) {
 			if (mouseLeft > 0 && api().input->key_down(mouseLeft))

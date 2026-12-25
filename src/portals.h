@@ -11,6 +11,8 @@
 #include "shots.h"
 #include <math.h>
 
+#include "portal_sound.inc"
+
 namespace portals {
 
 using shots::V;
@@ -187,7 +189,11 @@ struct Gun {
 		b->to    = hit;
 		b->start = now;
 		b->arrive = now + (hit - muzzle).len() / kBoltSpeed;
-		sound(kSoundShot, muzzle);
+		// the shot's own sound (Allebale's), else the game's
+		if (api->audio && api->audio->size >= offsetof(SmsAudioApi, play_clip) + sizeof(void*) && api->audio->play_clip)
+			api->audio->play_clip(kPortalShotPcm, kPortalShotFrames, kPortalShotRate, 0.8f);
+		else
+			sound(kSoundShot, muzzle);
 	}
 
 	void sound(uint32_t id, const V& at) const

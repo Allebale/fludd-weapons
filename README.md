@@ -22,11 +22,11 @@ A mod for the Super Mario Sunshine PC port: FLUDD fires a Rifle, a Submachine gu
 - Weapons off on Pinna Park's roller coaster (its own rockets); FLUDD's jet pack under the sea.
 
 - The goop weapons: fire, electric and black goop out of FLUDD, puddles and wall goop where it lands.
-- The Portal gun (`src/portals.h`): left click fires the blue portal and right click the orange one (a game
-  with the mouse's buttons as keys; the clicks then no jump or dive); R fires a blue then an orange portal onto the wall, floor or ceiling aimed
-  at (first person: the view's aim; holding L: the crosshair; else the middle of the screen). Mario going into
-  one comes out of the other with his speed turned with him. D-pad up: the other colour next; held: both
-  closed. The portals are glowing ovals: there is no view through them.
+- The Portal gun (`src/portals.h`): left click or R (RT) fires the blue portal, right click or L (LT) the orange
+  one (the clicks need a game with the mouse's buttons as keys; while it is out they don't jump or dive, and L
+  doesn't aim over the shoulder), aimed in first person by the view, else at the middle of the screen. Mario
+  going into one comes out of the other with his speed turned with him. D-pad up held: both closed. The
+  portals are glowing ovals: there is no view through them.
 
 All of it is this mod's own, built on the mod API's general tools (API 1.8: `api->water`,
 `api->actor`, `api->models`, `held_fludd->pose`), so it needs a game with them; the game itself has
