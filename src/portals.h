@@ -69,6 +69,7 @@ struct Gun {
 	float glideVX = 0, glideVZ = 0;
 	bool warped = false;
 	V outVel, outPos;
+	double noFallUntil[2] = {-10, -10}; // out of a portal: no fall damage till then
 	int warpedOut[2] = {-1, -1}; // the portal a player last came out of (not gone into again until away from it)
 	bool upWas[2] = {false, false};
 	double upSince[2] = {0, 0};
@@ -280,6 +281,13 @@ struct Gun {
 	void warp(int player, double now)
 	{
 		warped = false;
+		// no fall damage for 5 s out of a portal: his fall counted from where he is now, each tick
+		if (now < noFallUntil[player] && SMS_API_HAS(api->player, set_fall_start) && api->player->set_fall_start) {
+			SmsPlayer f = SmsPlayer();
+			f.size      = sizeof f;
+			if (api->player->get(&f) && f.valid)
+				api->player->set_fall_start(f.position.y);
+		}
 		if (!portal[0].on || !portal[1].on || now - warpedAt[player] < 0.25)
 			return;
 		SmsPlayer m = SmsPlayer();
@@ -360,6 +368,7 @@ struct Gun {
 			}
 			warpedAt[player]  = now;
 			warped = true, outVel = out, outPos = at;
+			noFallUntil[player] = now + 5.0;
 			// the First Person mod's view turned with him: wall to wall by as much as the way in is turned
 			// into the way out, out of a wall from a floor or ceiling looking out of it
 			if (camTurns) { // the camera behind him, looking the way he faces now
