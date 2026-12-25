@@ -64,6 +64,7 @@ struct Gun {
 	double warpedAt[2] = {-10, -10};
 	// black goop: his glide (a frame) put in before warp, so that speed goes through too; what came out after
 	bool firstPerson = false; // set before warp: in third person he keeps his facing (Allebale)
+	float entry = 1; // how much bigger than the portal he can go in (the portal_entry setting)
 	bool haveGlide = false;
 	float glideVX = 0, glideVZ = 0;
 	bool warped = false;
@@ -300,7 +301,7 @@ struct Gun {
 			const V point = floor ? feet : ceiling ? feet + V(0, 160.0f, 0) : feet + V(0, 80.0f, 0);
 			const V d = point - a.pos;
 			const float dn = d.dot(a.n), dr = d.dot(a.right), du = d.dot(a.up);
-			const float er = dr / (kHalfW + (floor || ceiling ? 15.0f : 5.0f)), eu = du / (kHalfH + (floor || ceiling ? 15.0f : 20.0f));
+			const float er = dr / ((kHalfW + (floor || ceiling ? 15.0f : 5.0f)) * entry), eu = du / ((kHalfH + (floor || ceiling ? 15.0f : 20.0f)) * entry);
 			const bool inside = er * er + eu * eu < 1.0f;
 			if (warpedOut[player] == i) { // just out of it: not back in till he is away from it
 				if (!inside || dn > 140.0f)
@@ -311,12 +312,14 @@ struct Gun {
 				continue;
 			const float vn = vel.dot(a.n);
 			bool go;
+			// a bigger entry also reaches further out in front of it, more the faster he comes (a tick ahead)
+			const float ahead = (entry - 1.0f) * (60.0f + (vn < 0 ? -vn : 0.0f));
 			if (floor)
-				go = dn < 30.0f && dn > -80.0f && vn <= 0.5f;
+				go = dn < 30.0f + ahead && dn > -80.0f && vn <= 0.5f;
 			else if (ceiling)
-				go = dn < 40.0f && dn > -80.0f && vn < -0.5f;
+				go = dn < 40.0f + ahead && dn > -80.0f && vn < -0.5f;
 			else
-				go = dn < 80.0f && dn > -60.0f && vn < -0.5f;
+				go = dn < 80.0f + ahead && dn > -60.0f && vn < -0.5f;
 			if (!go)
 				continue;
 			// out of the other: across it mirrored, his speed turned with him
