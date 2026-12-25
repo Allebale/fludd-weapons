@@ -13,6 +13,8 @@
 
 #include "portal_sound.inc"
 
+extern "C" int fw_first_person_turn(int player, int face, float degrees); // first_person_link.cpp
+
 namespace portals {
 
 using shots::V;
@@ -349,6 +351,15 @@ struct Gun {
 			}
 			warpedAt[player]  = now;
 			warped = true, outVel = out, outPos = at;
+			// the First Person mod's view turned with him: wall to wall by as much as the way in is turned
+			// into the way out, out of a wall from a floor or ceiling looking out of it
+			if (!bFloor && !bCeiling) {
+				const float outYaw = atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f);
+				if (!floor && !ceiling)
+					fw_first_person_turn(player, 0, outYaw - atan2f(-a.n.x, -a.n.z) * (180.0f / 3.14159265f));
+				else
+					fw_first_person_turn(player, 1, outYaw);
+			}
 			warpedOut[player] = 1 - i;
 			burst(b.pos, b.n, 1 - i, 6, 300.0f);
 			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick", player + 1,

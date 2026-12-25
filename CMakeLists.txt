@@ -18,7 +18,8 @@ FetchContent_Declare(sms_mod_sdk
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(sms_mod_sdk)
 
-sms_add_mod(mod src/fludd_weapons.cpp)
+sms_add_mod(mod src/fludd_weapons.cpp src/first_person_link.cpp)
+target_link_libraries(${SMS_MOD_TARGET} PRIVATE ${CMAKE_DL_LIBS})
 set_target_properties(${SMS_MOD_TARGET} PROPERTIES CXX_STANDARD 11)
 if(MSVC)
   target_compile_options(${SMS_MOD_TARGET} PRIVATE /W3 /D_CRT_SECURE_NO_WARNINGS)
