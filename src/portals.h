@@ -23,7 +23,6 @@ const float kBoltSpeed = 14000.0f;            // units a second
 const float kEvery = 0.3f;                    // seconds between shots
 const uint32_t kSoundShot = 0x0811;           // MSD_SE_SY_SELECT_POMP
 const uint32_t kSoundFizzle = 0x480F;         // MSD_SE_SY_CURSOR
-const uint32_t kSoundWarp = 0x1979;           // MSD_SE_MA_WARP
 
 inline V cross(const V& a, const V& b) { return V(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
 
@@ -335,7 +334,6 @@ struct Gun {
 			api->player->set_velocity(&v);
 			warpedAt[player]  = now;
 			warpedOut[player] = 1 - i;
-			sound(kSoundWarp, b.pos);
 			burst(b.pos, b.n, 1 - i, 6, 300.0f);
 			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick", player + 1,
 			               i ? "orange" : "blue", out.len());
