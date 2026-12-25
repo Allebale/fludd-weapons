@@ -1449,7 +1449,7 @@ struct Goop {
 	// ---------------------------------------------------------------- pictures
 
 	static const int kTex = 128;
-	SmsTexture texFire = 0, texElectric = 0, texBlack = 0, texIce = 0;
+	SmsTexture texFire = 0, texElectric = 0, texBlack = 0, texIce = 0, texPortal = 0;
 	bool madeTextures  = false;
 	const float kTile  = 300.0f; // world units a picture covers
 
@@ -1537,6 +1537,36 @@ struct Goop {
 		store(out, rgb);
 	}
 
+	// the Portal gun: FLUDD in a white shell's look, scuffed and smudged, with dark seams, a glossy black band
+	// and a thin blue line beside it (made here, the mod's own: no other game's pictures)
+	static void makePortalGun(std::vector<uint8_t>& out)
+	{
+		std::vector<float> rgb((size_t)kTex * kTex * 3);
+		for (int y = 0; y < kTex; y++)
+			for (int x = 0; x < kTex; x++) {
+				const float u = (float)x / kTex, v = (float)y / kTex;
+				const float grime   = fbmp(u * 2.0f, v * 2.0f, 21u, 2, 4);             // smudges
+				const float speck   = fbmp(u * 9.0f, v * 9.0f, 22u, 2, 2);             // fine wear
+				float r = 232.0f, g = 234.0f, b = 236.0f;
+				const float dirt = smooth(0.5f, 0.85f, grime) * 30.0f + smooth(0.6f, 0.8f, speck) * 10.0f;
+				r -= dirt, g -= dirt * 0.97f, b -= dirt * 0.92f;
+				// panel seams
+				if (fabsf(v - 0.3f) < 0.006f || (fabsf(u - 0.5f) < 0.005f && v < 0.3f))
+					r *= 0.45f, g *= 0.45f, b *= 0.47f;
+				// the black band (glossy: a lighter streak along it) and the blue line beside it
+				if (v > 0.66f && v < 0.82f) {
+					const float shine = smooth(0.0f, 1.0f, 1.0f - fabsf(v - 0.70f) / 0.03f);
+					r = 18.0f + 70.0f * shine, g = 18.0f + 72.0f * shine, b = 22.0f + 78.0f * shine;
+				} else if (v > 0.625f && v <= 0.66f)
+					r = 60.0f, g = 190.0f, b = 255.0f;
+				const int i    = y * kTex + x;
+				rgb[i * 3]     = r;
+				rgb[i * 3 + 1] = g;
+				rgb[i * 3 + 2] = b;
+			}
+		store(out, rgb);
+	}
+
 	// fire goop: orange with darker red swirls, glossy (a light's shine on its ripples)
 	static void makeFire(std::vector<uint8_t>& out)
 	{
@@ -1616,18 +1646,22 @@ struct Goop {
 		texFire = api->models->texture_create(mod, px.data(), kTex, kTex);
 		makeIce(px);
 		texIce = api->models->texture_create(mod, px.data(), kTex, kTex);
+		makePortalGun(px);
+		texPortal = api->models->texture_create(mod, px.data(), kTex, kTex);
 	}
-	SmsTexture texOf(int kind) const { return kind == kFire ? texFire : kind == kBlack ? texBlack : kind == kIce ? texIce : texElectric; }
+	SmsTexture texOf(int kind) const { return kind == kPortalLook ? texPortal : kind == kFire ? texFire : kind == kBlack ? texBlack : kind == kIce ? texIce : texElectric; }
 
 	// each player's FLUDD in their goop weapon's look (its own again otherwise)
 	int dressed[2] = {0, 0};
+	bool portalGun[2] = {false, false}; // the Portal gun out: FLUDD in its look (set each tick by the mod)
+	static const int kPortalLook = 99;
 	void dressTick()
 	{
 		const SmsHeldFluddApi* h = hf();
 		if (!GOOP_HAS(h, SmsHeldFluddApi, dress))
 			return;
 		for (int p = 0; p < 2; p++) {
-			const int k = p < playerCount() ? players[p].kind : 0;
+			const int k = p < playerCount() ? (players[p].kind ? players[p].kind : portalGun[p] ? kPortalLook : 0) : 0;
 			if (k == dressed[p])
 				continue;
 			if (k)

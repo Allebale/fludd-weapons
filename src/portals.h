@@ -278,6 +278,76 @@ struct Gun {
 		upWas[player] = down;
 	}
 
+	// ---------------------------------------------------------------- things through the portals
+
+	// a point on one of the open portals (within its oval, on its surface): a shot aimed there goes into it
+	bool onPortal(const V& p) const
+	{
+		if (!portal[0].on || !portal[1].on)
+			return false;
+		for (const Portal& a : portal) {
+			const V d = p - a.pos;
+			const float dn = d.dot(a.n), er = d.dot(a.right) / kHalfW, eu = d.dot(a.up) / kHalfH;
+			if (dn > -30.0f && dn < 30.0f && er * er + eu * eu < 1.0f)
+				return true;
+		}
+		return false;
+	}
+
+	// Something at `p` going `v` (units a tick) that reaches an open portal within `ahead` ticks, inside its
+	// oval (`grow` more round it): put out of the other one, mirrored across it as Mario is, `out` from its
+	// surface. Returns which portal it came out of (0 blue, 1 orange), -1 none.
+	int pass(const V& p, const V& v, float ahead, float grow, float out, V* np, V* nv) const
+	{
+		if (!portal[0].on || !portal[1].on)
+			return -1;
+		for (int i = 0; i < 2; i++) {
+			const Portal& a = portal[i];
+			const Portal& b = portal[1 - i];
+			const float vn = v.dot(a.n);
+			if (vn > -0.01f)
+				continue; // not going into it
+			const float dn = (p - a.pos).dot(a.n);
+			if (dn < -grow - 5.0f)
+				continue; // behind it
+			const float t = dn > 0.0f ? dn / -vn : 0.0f;
+			if (t > ahead)
+				continue; // not there yet
+			const V c = p + v * t - a.pos;
+			const float dr = c.dot(a.right), du = c.dot(a.up);
+			const float er = dr / (kHalfW + grow), eu = du / (kHalfH + grow);
+			if (er * er + eu * eu >= 1.0f)
+				continue;
+			*nv = b.n * (-vn) + b.right * (-v.dot(a.right)) + b.up * v.dot(a.up);
+			*np = b.pos + b.n * out + b.right * (-dr) + b.up * du;
+			return 1 - i;
+		}
+		return -1;
+	}
+
+	// The water's drops (FLUDD's, the goop's, the guns' shots and the bazooka's) through the portals:
+	// `warped(ctx, tag, at, v)` told of each one sent through
+	template <class F> void passDrops(F warped)
+	{
+		if (!portal[0].on || !portal[1].on || !api->water || !api->water->count)
+			return;
+		const int n = api->water->count();
+		for (int i = 0; i < n; i++) {
+			SmsWaterDrop d = SmsWaterDrop();
+			d.size         = sizeof d;
+			if (!api->water->get(i, &d) || d.alive <= 0 || d.landed)
+				continue;
+			V np, nv;
+			const V v(d.velocity);
+			const int o = pass(V(d.position), v, 2.0f, 4.0f, 12.0f + v.len() * 0.5f, &np, &nv);
+			if (o < 0)
+				continue;
+			d.position = np.s(), d.velocity = nv.s();
+			api->water->set(i, &d);
+			warped(d.tag, np, nv);
+		}
+	}
+
 	// the selected player through a portal, when he is in one of a linked pair moving in
 	void warp(int player, double now)
 	{

@@ -152,6 +152,7 @@ struct Engine {
 		float reachTo = 0, speed = 0, aim = 0;
 		double until = 0; // kept straight till then (seven shots' time: the submachine gun's reach)
 		SmsObject target = 0; // far away: what it was aimed at, hit as the shot gets there
+		bool portal = false;  // aimed into a portal
 		int weapon = 0, player = 0;
 	};
 	Straight flights[kMostStraight];
@@ -487,6 +488,9 @@ struct Engine {
 					at = V(hit);
 			} else
 				e = target(eye, f, reachNow, weapon, s.hitSize, &at);
+			const bool intoPortal = !down && portalAt && portalAt(portalCtx, at);
+			if (intoPortal)
+				e = 0; // aimed into a portal: nothing hit there, on through it
 			const V dv  = at - from;
 			const float l = dv.len();
 			if (l > 1.0f)
@@ -498,6 +502,9 @@ struct Engine {
 			st->way     = way;
 			st->reachTo = weapon == BAZOOKA ? l + 200.0f : reachNow;
 			st->aim     = l;
+			st->portal  = intoPortal;
+			if (intoPortal)
+				st->reachTo = l + 2000.0f;
 			// what it was aimed at, hit (the bazooka: burst at) as the shot gets there, so it is not missed
 			// (Shadow Mario, Proto Piranha: always, their drops' hit areas are small)
 			st->target  = e && (l > 3000.0f || weapon == RIFLE || weapon == BAZOOKA || kindOf(e) != SMS_KIND_SMALL_ENEMY) ? e : 0;
@@ -505,7 +512,9 @@ struct Engine {
 			st->player  = player;
 			st->until   = time + 7.0 * (k.every > 0.1f ? k.every : 0.1f);
 			if (weapon == BAZOOKA)
-				pl.bazookaAt = at;
+				pl.bazookaAt = intoPortal ? from : at;
+			if (weapon == BAZOOKA && intoPortal)
+				pl.bazookaWay = way;
 		}
 		const float reach = k.straight ? 1.0f : s.range;
 		const float pow   = V(d.velocity).len() * k.pow * (reach > 0.0f ? sqrtf(reach) : 1.0f);
@@ -557,9 +566,11 @@ struct Engine {
 		if (weapon == BAZOOKA) {
 			pl.bazookaShot = shot;
 			pl.bazookaSeen = false;
-			if (st && s.look >= 1 && hasModels())
+			if (st && s.look >= 1 && hasModels()) {
 				startBalloon(player, from, way, st->aim, s.look == 2);
-			if (st && st->aim < kBazookaNow && !burstDone(shot)) { // near: at once, not as its drop lands
+				balloons[player & 1].follow = st->portal; // into a portal: with its drop
+			}
+			if (st && !st->portal && st->aim < kBazookaNow && !burstDone(shot)) { // near: at once, not as its drop lands
 				markBurst(shot);
 				burst(player, weapon, shot, pl.bazookaAt, k, s, way);
 			}
@@ -627,7 +638,7 @@ struct Engine {
 			d.velocity  = (way * st->speed).s();
 			// put back exactly on its line; far away faster (there in about half a second)
 			const float along = (p - st->from).dot(way);
-			const float quick = st->weapon == BAZOOKA ? st->aim / 6.0f : st->aim > 3000.0f ? st->aim / 15.0f : 0.0f;
+			const float quick = st->portal ? 0.0f : st->weapon == BAZOOKA ? st->aim / 6.0f : st->aim > 3000.0f ? st->aim / 15.0f : 0.0f;
 			const float extra = quick > st->speed ? (quick - st->speed) * dt : 0.0f;
 			if (along > 0.0f)
 				d.position = (st->from + way * (along + extra)).s();
@@ -657,6 +668,24 @@ struct Engine {
 			if (d.alive > 0 && d.alive < 30)
 				d.alive = 30; // no end to its reach (0: just burst, done)
 			api->water->set(i, &d);
+		}
+	}
+
+	// One of this mod's drops sent through a portal (portals.h) to `at`, going `v`: its shot no longer kept
+	// on its old line or hitting what it was aimed at; the bazooka's balloon goes with its drop
+	void portalWarped(uint32_t tag, const V& at, const V& v)
+	{
+		if (!mine(tag))
+			return;
+		const uint32_t shot = tagShot(tag);
+		for (int q = 0; q < kMostStraight; q++)
+			if (flights[q].shot == shot)
+				flights[q].until = 0, flights[q].target = 0;
+		const int p = tagPlayer(tag);
+		if (tagWeapon(tag) == BAZOOKA && players[p].bazookaShot == shot) {
+			players[p].bazookaAt = at, players[p].bazookaWay = v;
+			if (balloons[p].on)
+				balloons[p].follow = true;
 		}
 	}
 
@@ -1135,6 +1164,7 @@ struct Engine {
 	// bursts in as many frames as its own drop, then it pops there (its rubber in pieces, a splash)
 	struct Balloon {
 		bool on = false, big = false;
+		bool follow = false; // through a portal: drawn where its drop is, popped as it bursts
 		V from, way;
 		float aim = 0, along = 0, frames = 6;
 	};
@@ -1215,12 +1245,23 @@ struct Engine {
 			Balloon& b = balloons[p];
 			if (!b.on)
 				continue;
-			b.along += b.aim / b.frames * dt;
-			const float end = b.aim - (b.big ? 40.0f : 6.0f);
-			if (b.along < end)
-				continue;
-			b.on        = false; // there: it pops, its rubber in pieces, with a splash
-			const V at  = b.from + b.way * end;
+			V at;
+			if (b.follow) { // through a portal: where its drop is, popped as it bursts
+				b.from  = players[p].bazookaAt;
+				b.along = 0.0f;
+				if (players[p].bazookaWay.len() > 0.01f)
+					b.way = players[p].bazookaWay.unit();
+				if (players[p].bazookaShot && time - players[p].shotAt < 12.0)
+					continue;
+				at = b.from;
+			} else {
+				b.along += b.aim / b.frames * dt;
+				const float end = b.aim - (b.big ? 40.0f : 6.0f);
+				if (b.along < end)
+					continue;
+				at = b.from + b.way * end;
+			}
+			b.on = false; // there: it pops, its rubber in pieces, with a splash
 			const SmsVec3 sa = at.s();
 			api->game->particle(kParticleHit, &sa);
 			for (int i = 0; i < 12; i++) {
@@ -1828,6 +1869,9 @@ struct Engine {
 	// rings round it, each bigger the more it cleans
 	// where a player's shots start in third person: its pack's gun's muzzle (the models' own), if any
 	void* muzzleCtx = 0;
+	// a point on a portal (portals.h): a shot aimed at it goes on into it, no burst or hit there
+	void* portalCtx = 0;
+	bool (*portalAt)(void* ctx, const V& p) = 0;
 	bool (*muzzle)(void* ctx, int player, float* out) = 0;
 	// told of each Rifle shot: who fired, from where, which way and how far it goes (the Coin Magnet)
 	void* rifleCtx = 0;

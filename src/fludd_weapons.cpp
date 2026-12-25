@@ -19,6 +19,7 @@
 #include "aim.h"
 #include "rocket_aim.h"
 #include "portals.h"
+#include "cube.h"
 
 // the weapons (the menu's): the mod's own numbers
 enum { W_NORMAL = 0, W_SHOTGUN = 1, W_RIFLE = 2, W_BAZOOKA = 3, W_SMG = 4, W_FIRE_GOOP = 5, W_ELECTRIC_GOOP = 6, W_BLACK_GOOP = 7,
@@ -124,6 +125,8 @@ struct FluddWeapons : sms::Mod {
 	aim::Shoulder shoulder;     // the shoulder aim (a third-person shooter's)
 	rocket_aim::Aim rocketAim;  // carried rockets fired to the middle of the screen ("rocket_aim")
 	portals::Gun pg;            // the Portal gun
+	cube::Cube box;          // the test cube (Mods menu: Spawn a test cube)
+	bool boxAsked = false;
 	int aimKey = -1;            // its key (key.aim; none by default: L is the controller's)
 	int mouseLeft = -1, mouseRight = -1; // the mouse's buttons (a game with them as keys): the Portal gun's blue and orange
 	double lastCamera = 0;
@@ -939,7 +942,18 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("electric_goop_size", "Electric goop puddle size (percent)", 130, 20, 300, 10);
 		preset.optionBool("ice_goop_fast", "Ice goop makes you move fast", true);
 		preset.optionNumber("black_goop_speed", "Black goop speed (percent)", 500, 50, 1000, 10);
+		preset.optionBool("portal_gun_look", "Portal gun in a white shell look", true);
 		preset.optionNumber("portal_entry", "Portal entry size, easier to go in when fast (percent)", 100, 100, 400, 10);
+		{ // a button: the test cube in front of Mario
+			SmsOption o    = SmsOption();
+			o.size         = sizeof o;
+			o.key          = "spawn_test_cube";
+			o.label        = "Spawn a test cube (for the Portal gun)";
+			o.type         = SMS_OPTION_ACTION;
+			o.on_change    = [](SmsMod*, const char*, void* user) { static_cast<FluddWeapons*>(user)->boxAsked = true; };
+			o.user         = this;
+			config().add_option(handle(), &o);
+		}
 		preset.optionNumber("black_goop_air_turn", "Turning in the air after a black goop jump (percent, 100 at once)", 30, 0, 100, 1);
 		preset.optionNumber("black_goop_water", "Black goop water use (percent of FLUDD's)", 200, 10, 1000, 10);
 		preset.optionNumber("black_goop_life", "Black goop lasts (seconds)", 90, 5, 600, 5);
@@ -996,6 +1010,7 @@ struct FluddWeapons : sms::Mod {
 		eng.mod = handle();
 		pg.api  = &api();
 		pg.mod  = handle();
+		box.init(&api(), handle());
 		gp.api  = &api();
 		gp.mod  = handle();
 		s_goop  = &gp;
@@ -1016,6 +1031,8 @@ struct FluddWeapons : sms::Mod {
 		eng.breakCtx    = &gp;
 		eng.breakFrozen = [](void* ctx, SmsObject e) -> bool { return static_cast<goop::Goop*>(ctx)->shatter(e); };
 		api().core->provide(handle(), "fludd-weapons.goop", 1, &s_goopService);
+		eng.portalCtx = &pg;
+		eng.portalAt  = [](void* ctx, const shots::V& p) -> bool { return static_cast<portals::Gun*>(ctx)->onPortal(p); };
 		eng.muzzleCtx = this;
 		eng.muzzle    = [](void* ctx, int pl, float* out) -> bool {
 			FluddWeapons* self = static_cast<FluddWeapons*>(ctx);
@@ -1065,6 +1082,7 @@ struct FluddWeapons : sms::Mod {
 			eng.stageReset();
 			gp.stageReset();
 			pg.reset();
+			box.reset();
 			magnet.stageLoaded();
 		});
 		on(SMS_EV_STAGE_START, [this](SmsEvent&) { playing = true; });
@@ -1226,6 +1244,8 @@ struct FluddWeapons : sms::Mod {
 			for (int w = 1; w < shots::WEAPONS; w++)
 				eng.setStats(w, shotSettings(w));
 			eng.followStraight(dt);
+			// the water through the portals: FLUDD's, the goop's, the guns' shots and the bazooka's
+			pg.passDrops([this](uint32_t tag, const shots::V& at, const shots::V& v) { eng.portalWarped(tag, at, v); });
 			eng.followShoves(dt);
 			eng.popTick();
 			eng.chompTick();
@@ -1280,6 +1300,12 @@ struct FluddWeapons : sms::Mod {
 			eng.looksDraw();
 			pg.tick(eng.time, t.dt);
 			pg.draw(eng.time);
+			if (boxAsked) {
+				boxAsked = false;
+				box.spawn();
+			}
+			box.tick(t.dt, eng.time, pg);
+			box.draw();
 			if (ownGoop()) {
 				goopSettings();
 				int kinds[2]  = {0, 0};
@@ -1288,6 +1314,7 @@ struct FluddWeapons : sms::Mod {
 					For f(*this, pl);
 					const int w = weaponNow();
 					kinds[pl]   = isGoop(w) ? w : 0;
+					gp.portalGun[pl] = w == W_PORTAL && setting("portal_gun_look", 1);
 					held[pl]    = state().first_person && state().held;
 				}
 				gp.tick(dt, kinds, held);
