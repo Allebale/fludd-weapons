@@ -1668,9 +1668,11 @@ struct Engine {
 			vx *= rocketTop / v, vz *= rocketTop / v;
 		rocketVX = vx, rocketVZ = vz;
 		steer(sqrtf(vx * vx + vz * vz), vx, vz);
+#ifdef FW_TEST_BUILD
 		if (time < portalLogUntil)
 			api->core->log(mod, SMS_LOG_INFO, "rocket flight out of a portal: across %.0f (top %.0f), up %.0f, game speed %.0f",
 			               sqrtf(vx * vx + vz * vz), rocketTop, m.velocity.y, m.forward_speed);
+#endif
 	}
 
 	// An enemy shot in the air pops: water bursts out of it, big blobs fly out like pieces (mostly the
