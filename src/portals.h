@@ -341,6 +341,101 @@ struct Gun {
 		return -1;
 	}
 
+	// Characters (Piantas, Nokis) and walking enemies through the portals: one standing or walking on a floor
+	// portal falls in, one walking or thrown into a wall or ceiling one goes in; out of the other with its
+	// speed turned (falling out of a floor portal at least a little), in the air (the game's fall brings it
+	// down). Each is let back in only once it is away from the portal it came out of.
+	struct Through {
+		SmsObject actor = 0;
+		int out = -1;
+		double at = -10;
+	};
+	Through through[16];
+
+	Through* throughOf(SmsObject o)
+	{
+		Through* free = &through[0];
+		for (Through& t : through) {
+			if (t.actor == o)
+				return &t;
+			if (t.at < free->at)
+				free = &t;
+		}
+		free->actor = o, free->out = -1, free->at = -10;
+		return free;
+	}
+
+	void passActors(double now)
+	{
+		if (!portal[0].on || !portal[1].on || !api->actor || api->actor->size < offsetof(SmsActorApi, set_yaw) + sizeof(void*)
+		    || !api->actor->near || !api->actor->set_position)
+			return;
+		for (int i = 0; i < 2; i++) {
+			const Portal& a = portal[i];
+			const Portal& b = portal[1 - i];
+			const bool floor = a.n.y > 0.5f, ceiling = a.n.y < -0.5f;
+			SmsObject found[24];
+			const SmsVec3 c = a.pos.s();
+			const int n     = api->actor->near(&c, 400.0f, SMS_ACTOR_FLAG_CHARACTER | SMS_ACTOR_FLAG_WALKS | SMS_ACTOR_FLAG_SMALL_ENEMY, found, 24);
+			for (int k = 0; k < n && k < 24; k++) {
+				const SmsObject o = found[k];
+				SmsVec3 sp;
+				if (!api->game->object_position(o, &sp))
+					continue;
+				float radius = 40.0f, height = 120.0f;
+				if (api->actor->hit_size)
+					api->actor->hit_size(o, &radius, &height);
+				const V feet(sp);
+				const V point = floor ? feet : ceiling ? feet + V(0, height, 0) : feet + V(0, height * 0.5f, 0);
+				const V d     = point - a.pos;
+				const float dn = d.dot(a.n), dr = d.dot(a.right), du = d.dot(a.up);
+				const float er = dr / (kHalfW + 10.0f), eu = du / (kHalfH + 10.0f);
+				const bool inside = er * er + eu * eu < 1.0f;
+				Through* t = throughOf(o);
+				if (t->out == i) { // just came out of this one: not back in till it is away from it
+					if (!inside || dn > 140.0f)
+						t->out = -1;
+					continue;
+				}
+				if (!inside || now - t->at < 0.3)
+					continue;
+				SmsVec3 sv = SmsVec3();
+				if (api->actor->velocity)
+					api->actor->velocity(o, &sv);
+				const V vel(sv);
+				const float vn = vel.dot(a.n);
+				const bool go = floor ? dn < 30.0f + (vn < 0.0f ? -vn * 1.5f : 0.0f) && dn > -80.0f && vn <= 0.5f
+				                      : dn < radius + 30.0f && dn > -60.0f && vn < -0.5f;
+				if (!go)
+					continue;
+				float outN = -vn;
+				if (outN < 6.0f)
+					outN = 6.0f; // standing on a floor portal it drops through and pops out a little
+				const V out = b.n * outN + b.right * (-vel.dot(a.right)) + b.up * vel.dot(a.up);
+				const bool bFloor = b.n.y > 0.5f, bCeiling = b.n.y < -0.5f;
+				const float D = bFloor ? 30.0f : bCeiling ? height + 40.0f : radius + 40.0f;
+				const V mid = b.pos + b.n * D + b.right * (-(dr < -30.0f ? -30.0f : dr > 30.0f ? 30.0f : dr));
+				const V at  = bFloor ? mid : bCeiling ? mid - V(0, height, 0) : mid - V(0, height * 0.5f, 0);
+				const SmsVec3 ap = at.s();
+				api->actor->set_position(o, &ap);
+				if (api->actor->set_flags)
+					api->actor->set_flags(o, SMS_ACTOR_FLAG_AIRBORNE, 0); // in the air: the game's own fall
+				if (api->actor->set_velocity) {
+					const SmsVec3 ov = out.s();
+					api->actor->set_velocity(o, &ov);
+				}
+				const float h = sqrtf(out.x * out.x + out.z * out.z);
+				if (api->actor->set_yaw && (h > 1.0f || (!bFloor && !bCeiling)))
+					api->actor->set_yaw(o, h > 1.0f ? atan2f(out.x, out.z) * (180.0f / 3.14159265f) : atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f));
+				t->out = 1 - i, t->at = now;
+				burst(b.pos, b.n, 1 - i, 4, 250.0f);
+				api->core->log(mod, SMS_LOG_INFO, "portal: %s through the %s one, out at %.0f a tick (in %.0f %.0f %.0f)",
+					               api->actor->kind && api->actor->size >= offsetof(SmsActorApi, kind) + sizeof(void*) && api->actor->kind(o) == SMS_KIND_CHARACTER ? "a character" : "an enemy",
+					               i ? "orange" : "blue", out.len(), vel.x, vel.y, vel.z);
+			}
+		}
+	}
+
 	// The water's drops (FLUDD's, the goop's, the guns' shots and the bazooka's) through the portals:
 	// `warped(ctx, tag, at, v)` told of each one sent through
 	template <class F> void passDrops(F warped)
