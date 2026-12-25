@@ -444,7 +444,9 @@ struct Gun {
 			else if (!bFloor && !bCeiling)
 				api->player->set_yaw(atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f));
 			if (out.y > 3.0f || !m.on_ground || floor || ceiling || bCeiling || vel.y < -10.0f) // (into a floor or out of a ceiling: falling)
-				api->player->set_status(shots::kStatusJump, 0); // in the air out of it
+				// in the air out of it: as falling (0x88C), not a jump: a jump's status lets the game cut his speed up
+				// by a quarter every frame while A is not held (TMario::isFallCancel), so out of a floor he barely rose
+				api->player->set_status(0x88Cu, 0);
 			api->player->set_forward_speed(h);
 			const SmsVec3 v = out.s();
 			api->player->set_velocity(&v);
