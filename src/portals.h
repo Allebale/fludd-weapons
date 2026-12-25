@@ -60,6 +60,11 @@ struct Gun {
 	int nextColor[2] = {0, 0};
 	double ready[2] = {0, 0};
 	double warpedAt[2] = {-10, -10};
+	// black goop: his glide (a frame) put in before warp, so that speed goes through too; what came out after
+	bool haveGlide = false;
+	float glideVX = 0, glideVZ = 0;
+	bool warped = false;
+	V outVel, outPos;
 	int warpedOut[2] = {-1, -1}; // the portal a player last came out of (not gone into again until away from it)
 	bool upWas[2] = {false, false};
 	double upSince[2] = {0, 0};
@@ -270,6 +275,7 @@ struct Gun {
 	// the selected player through a portal, when he is in one of a linked pair moving in
 	void warp(int player, double now)
 	{
+		warped = false;
 		if (!portal[0].on || !portal[1].on || now - warpedAt[player] < 0.25)
 			return;
 		SmsPlayer m = SmsPlayer();
@@ -282,6 +288,8 @@ struct Gun {
 		V vel(m.velocity);
 		if (m.on_ground)
 			vel = V(sinf(yaw) * m.forward_speed, vel.y, cosf(yaw) * m.forward_speed);
+		if (haveGlide && glideVX * glideVX + glideVZ * glideVZ > vel.x * vel.x + vel.z * vel.z)
+			vel = V(glideVX, vel.y, glideVZ); // gliding on black goop: that speed, not his own step
 		for (int i = 0; i < 2; i++) {
 			const Portal& a = portal[i];
 			const Portal& b = portal[1 - i];
@@ -340,6 +348,7 @@ struct Gun {
 					api->audio->play_clip(kPortalOutOrangePcm, kPortalOutOrangeFrames, kPortalOutRate, 0.8f);
 			}
 			warpedAt[player]  = now;
+			warped = true, outVel = out, outPos = at;
 			warpedOut[player] = 1 - i;
 			burst(b.pos, b.n, 1 - i, 6, 300.0f);
 			api->core->log(mod, SMS_LOG_INFO, "portal: player %d through the %s one, out at %.0f a tick", player + 1,

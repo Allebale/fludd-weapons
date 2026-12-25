@@ -135,6 +135,7 @@ struct Goop {
 		bool held = false;        // FLUDD held in view (first person: a thinner stream near the eye)
 	};
 	Player players[2];
+	float lastDt = 1; // the last tick, in frames (a glide is per tick)
 
 	struct Puddle {
 		bool on = false;
@@ -1371,6 +1372,7 @@ struct Goop {
 	{
 		time += dt / 30.0f;
 		const float secs = dt / 30.0f;
+		lastDt = dt > 0.01f ? dt : lastDt;
 		for (int p = 0; p < 2; p++)
 			players[p].kind = kinds[p], players[p].held = held[p];
 		vanishedTick();

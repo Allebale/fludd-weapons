@@ -1250,7 +1250,19 @@ struct FluddWeapons : sms::Mod {
 						firePortal(pl, s, 1);
 				}
 				P().rWas = P().rHeld && w == W_PORTAL;
-				pg.warp(pl, eng.time);
+				{ // black goop's speed through the portals too
+					goop::Goop::Player& gl = gp.players[pl];
+					pg.haveGlide = gl.gliding;
+					pg.glideVX = gl.glideX / gp.lastDt, pg.glideVZ = gl.glideZ / gp.lastDt;
+					pg.warp(pl, eng.time);
+					pg.haveGlide = false;
+					if (pg.warped && gl.gliding) { // glides on out of the other one
+						gl.glideX = pg.outVel.x * gp.lastDt, gl.glideZ = pg.outVel.z * gp.lastDt;
+						gl.prevX = pg.outPos.x, gl.prevZ = pg.outPos.z, gl.havePrev = true;
+						if (pg.outVel.x * pg.outVel.x + pg.outVel.z * pg.outVel.z < 25.0f)
+							gl.gliding = false; // straight up out of a floor: the game's own jump
+					}
+				}
 			}
 			eng.normalDefeat = setting("normal_defeat", 0) ? (float)setting("normal_defeat_time", 4) / 10.0f : 0.0f;
 			eng.looksTick(dt);
