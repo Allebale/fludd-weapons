@@ -63,6 +63,7 @@ struct Gun {
 	double ready[2] = {0, 0};
 	double warpedAt[2] = {-10, -10};
 	// black goop: his glide (a frame) put in before warp, so that speed goes through too; what came out after
+	bool firstPerson = false; // set before warp: in third person he keeps his facing (Allebale)
 	bool haveGlide = false;
 	float glideVX = 0, glideVZ = 0;
 	bool warped = false;
@@ -333,7 +334,9 @@ struct Gun {
 			const SmsVec3 p = at.s();
 			api->player->set_position(&p);
 			const float h = sqrtf(out.x * out.x + out.z * out.z);
-			if (h > 1.0f)
+			if (!firstPerson)
+				; // third person: he keeps facing the way he went in
+			else if (h > 1.0f)
 				api->player->set_yaw(atan2f(out.x, out.z) * (180.0f / 3.14159265f));
 			else if (!bFloor && !bCeiling)
 				api->player->set_yaw(atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f));
@@ -353,7 +356,7 @@ struct Gun {
 			warped = true, outVel = out, outPos = at;
 			// the First Person mod's view turned with him: wall to wall by as much as the way in is turned
 			// into the way out, out of a wall from a floor or ceiling looking out of it
-			if (!bFloor && !bCeiling) {
+			if (firstPerson && !bFloor && !bCeiling) {
 				const float outYaw = atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f);
 				if (!floor && !ceiling)
 					fw_first_person_turn(player, 0, outYaw - atan2f(-a.n.x, -a.n.z) * (180.0f / 3.14159265f));

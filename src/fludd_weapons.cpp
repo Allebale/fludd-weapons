@@ -1253,6 +1253,7 @@ struct FluddWeapons : sms::Mod {
 				{ // black goop's speed through the portals too
 					goop::Goop::Player& gl = gp.players[pl];
 					pg.haveGlide = gl.gliding;
+					pg.firstPerson = firstPerson();
 					pg.glideVX = gl.glideX / gp.lastDt, pg.glideVZ = gl.glideZ / gp.lastDt;
 					pg.warp(pl, eng.time);
 					pg.haveGlide = false;
