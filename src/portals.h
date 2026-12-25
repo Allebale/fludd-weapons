@@ -72,6 +72,7 @@ struct Gun {
 	double noFallUntil[2] = {-10, -10}; // out of a portal: no fall damage till then
 	bool noFall(double now) const { return now < noFallUntil[0] || now < noFallUntil[1]; }
 	V airVel[2];
+	float airTop[2] = {-1e9f, -1e9f};
 	double airAt[2] = {-10, -10};
 	int warpedOut[2] = {-1, -1}; // the portal a player last came out of (not gone into again until away from it)
 	bool upWas[2] = {false, false};
@@ -385,10 +386,24 @@ struct Gun {
 			vel = V(sinf(yaw) * m.forward_speed, vel.y, cosf(yaw) * m.forward_speed);
 		// falling: his speed kept; just landed (the floor round a floor portal caught him a moment before):
 		// the fall's speed, not the landing's stop
-		if (!m.on_ground)
+		if (!m.on_ground) {
 			airVel[player] = V(m.velocity), airAt[player] = now;
-		else if (now - airAt[player] < 0.15 && airVel[player].y < -10.0f)
+			if (m.position.y > airTop[player])
+				airTop[player] = m.position.y; // the top of this fall
+		} else if (now - airAt[player] < 0.15 && airVel[player].y < -10.0f)
 			vel = airVel[player];
+		else
+			airTop[player] = m.position.y;
+		// a long fall's speed: the game holds a fall to 75 a frame, so a fall from high up (a rocket jump's) comes
+		// out as fast as that height would make it without that limit (its gravity, 0.8 a frame each frame)
+		const float fell = airTop[player] - m.position.y;
+		if (vel.y < -60.0f && fell > 0.0f) {
+			float ideal = sqrtf(2.0f * 0.8f * fell);
+			if (ideal > 220.0f)
+				ideal = 220.0f;
+			if (ideal > -vel.y)
+				vel.y = -ideal;
+		}
 		if (haveGlide && glideVX * glideVX + glideVZ * glideVZ > vel.x * vel.x + vel.z * vel.z)
 			vel = V(glideVX, vel.y, glideVZ); // gliding on black goop: that speed, not his own step
 		for (int i = 0; i < 2; i++) {
@@ -458,6 +473,7 @@ struct Gun {
 					api->audio->play_clip(kPortalOutOrangePcm, kPortalOutOrangeFrames, kPortalOutRate, 0.8f);
 			}
 			warpedAt[player]  = now;
+			airTop[player] = at.y; // the next fall counts from here
 			warped = true, outVel = out, outPos = at;
 			noFallUntil[player] = now + 5.0;
 			// the First Person mod's view turned with him: wall to wall by as much as the way in is turned
