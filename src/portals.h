@@ -22,7 +22,6 @@ const float kReach = 15000.0f;                // how far a shot goes
 const float kBoltSpeed = 14000.0f;            // units a second
 const float kEvery = 0.3f;                    // seconds between shots
 const uint32_t kSoundShot = 0x0811;           // MSD_SE_SY_SELECT_POMP
-const uint32_t kSoundOpen = 0x4821;           // MSD_SE_SHINE_APPEAR
 const uint32_t kSoundFizzle = 0x480F;         // MSD_SE_SY_CURSOR
 const uint32_t kSoundWarp = 0x1979;           // MSD_SE_MA_WARP
 
@@ -236,7 +235,6 @@ struct Gun {
 				portal[b.color].on     = true;
 				portal[b.color].opened = now;
 				warpedOut[0] = warpedOut[1] = -1;
-				sound(kSoundOpen, b.place.pos);
 				burst(b.place.pos, b.place.n, b.color, 10, 500.0f);
 			} else {
 				sound(kSoundFizzle, b.to);
