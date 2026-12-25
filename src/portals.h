@@ -332,6 +332,13 @@ struct Gun {
 			api->player->set_forward_speed(h);
 			const SmsVec3 v = out.s();
 			api->player->set_velocity(&v);
+			// the sound of coming out of it (Allebale's: blue and orange each their own), at once
+			if (api->audio && api->audio->size >= offsetof(SmsAudioApi, play_clip) + sizeof(void*) && api->audio->play_clip) {
+				if (1 - i == 0)
+					api->audio->play_clip(kPortalOutBluePcm, kPortalOutBlueFrames, kPortalOutRate, 0.8f);
+				else
+					api->audio->play_clip(kPortalOutOrangePcm, kPortalOutOrangeFrames, kPortalOutRate, 0.8f);
+			}
 			warpedAt[player]  = now;
 			warpedOut[player] = 1 - i;
 			burst(b.pos, b.n, 1 - i, 6, 300.0f);
