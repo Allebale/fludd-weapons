@@ -71,6 +71,8 @@ struct Gun {
 	V outVel, outPos;
 	double noFallUntil[2] = {-10, -10}; // out of a portal: no fall damage till then
 	bool noFall(double now) const { return now < noFallUntil[0] || now < noFallUntil[1]; }
+	V airVel[2];
+	double airAt[2] = {-10, -10};
 	int warpedOut[2] = {-1, -1}; // the portal a player last came out of (not gone into again until away from it)
 	bool upWas[2] = {false, false};
 	double upSince[2] = {0, 0};
@@ -381,6 +383,12 @@ struct Gun {
 		V vel(m.velocity);
 		if (m.on_ground)
 			vel = V(sinf(yaw) * m.forward_speed, vel.y, cosf(yaw) * m.forward_speed);
+		// falling: his speed kept; just landed (the floor round a floor portal caught him a moment before):
+		// the fall's speed, not the landing's stop
+		if (!m.on_ground)
+			airVel[player] = V(m.velocity), airAt[player] = now;
+		else if (now - airAt[player] < 0.15 && airVel[player].y < -10.0f)
+			vel = airVel[player];
 		if (haveGlide && glideVX * glideVX + glideVZ * glideVZ > vel.x * vel.x + vel.z * vel.z)
 			vel = V(glideVX, vel.y, glideVZ); // gliding on black goop: that speed, not his own step
 		for (int i = 0; i < 2; i++) {
@@ -435,7 +443,7 @@ struct Gun {
 				api->player->set_yaw(atan2f(out.x, out.z) * (180.0f / 3.14159265f));
 			else if (!bFloor && !bCeiling)
 				api->player->set_yaw(atan2f(b.n.x, b.n.z) * (180.0f / 3.14159265f));
-			if (out.y > 3.0f || !m.on_ground || bCeiling)
+			if (out.y > 3.0f || !m.on_ground || floor || ceiling || bCeiling || vel.y < -10.0f) // (into a floor or out of a ceiling: falling)
 				api->player->set_status(shots::kStatusJump, 0); // in the air out of it
 			api->player->set_forward_speed(h);
 			const SmsVec3 v = out.s();
