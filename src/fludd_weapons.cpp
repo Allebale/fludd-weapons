@@ -1287,6 +1287,8 @@ struct FluddWeapons : sms::Mod {
 					pg.glideVX = gl.glideX / gp.lastDt, pg.glideVZ = gl.glideZ / gp.lastDt;
 					pg.warp(pl, eng.time);
 					pg.haveGlide = false;
+					if (pg.warped && pl == 0)
+						eng.rocketPortal(pg.outVel); // a rocket jump's flight on out of it
 					if (pg.warped && gl.gliding) { // glides on out of the other one
 						gl.glideX = pg.outVel.x * gp.lastDt, gl.glideZ = pg.outVel.z * gp.lastDt;
 						gl.prevX = pg.outPos.x, gl.prevZ = pg.outPos.z, gl.havePrev = true;

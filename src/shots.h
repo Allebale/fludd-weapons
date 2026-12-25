@@ -1605,6 +1605,17 @@ struct Engine {
 			api->player->set_forward_speed(0.0f);
 	}
 
+	// Mario sent through a portal while flying from a rocket jump: his flight goes on the way he comes out
+	void rocketPortal(const V& out)
+	{
+		if (!rocketAir)
+			return;
+		rocketVX = out.x, rocketVZ = out.z;
+		const float h = sqrtf(out.x * out.x + out.z * out.z);
+		if (h > rocketTop)
+			rocketTop = h;
+	}
+
 	// Each tick: Mario up from a rocket jump steers freely (the stick pushes his speed across the ground
 	// its way, never faster than the jump threw him) and his fall counts from where he is. With the
 	// rocket jump keys held (`keys`) he never slides down a wall: he keeps flying as from a jump, so a
