@@ -1077,6 +1077,14 @@ struct FluddWeapons : sms::Mod {
 			if (api().player && api().player->get && api().player->get(&p))
 				bumpYaw = p.yaw, bumpSpeed = p.forward_speed;
 		});
+		// out of a portal (5 s): no fall damage. A landing from high up is the stun (MARIO_STATUS_BROAD_JUMP_SLIP,
+		// turned down here, so he lands as from a low jump) and a point of health from the ground (below)
+		on<SmsEvPlayerStatus>(SMS_EV_PLAYER_STATUS, [this](SmsEvPlayerStatus& e) -> int {
+			return e.to == 0x479u && (e.from & 0x800u) && pg.noFall(eng.time) ? SMS_CANCEL : SMS_CONTINUE;
+		});
+		on<SmsEvDamage>(SMS_EV_PLAYER_DAMAGE, [this](SmsEvDamage& d) -> int {
+			return !d.underwater && !d.source && d.amount > 0 && pg.noFall(eng.time) ? SMS_CANCEL : SMS_CONTINUE;
+		});
 		on<SmsEvPlayerStatus>(SMS_EV_PLAYER_STATUS, [this](SmsEvPlayerStatus& e) -> int {
 			if (e.to != 0x208B0u || !(e.from & 0x800u) || !setting("no_wall_bump", 0))
 				return SMS_CONTINUE;

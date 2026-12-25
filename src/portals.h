@@ -70,6 +70,7 @@ struct Gun {
 	bool warped = false;
 	V outVel, outPos;
 	double noFallUntil[2] = {-10, -10}; // out of a portal: no fall damage till then
+	bool noFall(double now) const { return now < noFallUntil[0] || now < noFallUntil[1]; }
 	int warpedOut[2] = {-1, -1}; // the portal a player last came out of (not gone into again until away from it)
 	bool upWas[2] = {false, false};
 	double upSince[2] = {0, 0};
