@@ -18,10 +18,12 @@
 #include "coins.h"
 #include "aim.h"
 #include "rocket_aim.h"
+#include "portals.h"
 
 // the weapons (the menu's): the mod's own numbers
 enum { W_NORMAL = 0, W_SHOTGUN = 1, W_RIFLE = 2, W_BAZOOKA = 3, W_SMG = 4, W_FIRE_GOOP = 5, W_ELECTRIC_GOOP = 6, W_BLACK_GOOP = 7,
-       W_ICE_GOOP = 8 }; // ice: this mod's own (the game sprays black goop)
+       W_ICE_GOOP = 8, // ice: this mod's own (the game sprays black goop)
+       W_PORTAL = 9 }; // the Portal gun (portals.h)
 
 #include <math.h>
 #include <string>
@@ -42,13 +44,14 @@ const SmsHeldFluddApi* heldFluddApi(const SmsApi& api)
 bool has(const SmsHeldFluddApi* h, size_t end) { return h && h->size >= end; }
 #define HELD_HAS(h, field) has(h, offsetof(SmsHeldFluddApi, field) + sizeof(void*))
 
-const char* const kWeaponNames[] = {"FLUDD", "Rifle", "Submachine gun", "Bazooka", "Fire goop", "Electric goop", "Black goop", "Ice goop"};
+const char* const kWeaponNames[] = {"FLUDD", "Rifle", "Submachine gun", "Bazooka", "Fire goop", "Electric goop", "Black goop", "Ice goop",
+                                    "Portal gun"};
 const int kWeaponIds[]           = {W_NORMAL, W_RIFLE, W_SMG, W_BAZOOKA, W_FIRE_GOOP,
-                                    W_ELECTRIC_GOOP, W_BLACK_GOOP, W_ICE_GOOP};
-const int kWeaponCount           = 8;
+                                    W_ELECTRIC_GOOP, W_BLACK_GOOP, W_ICE_GOOP, W_PORTAL};
+const int kWeaponCount           = 9;
 // the keyboard keys a weapon can be chosen with (the menu's choices after None)
 const char* const kNumberKeys[]   = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
-const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 2, 8}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
+const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 2, 8, 9}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
 const char* const kKeyChoices[]   = {"None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
 // the goop weapons: FLUDD's own stream, as fire or electric goop (R left to the game)
 bool isGoop(int w) { return w == W_FIRE_GOOP || w == W_ELECTRIC_GOOP || w == W_BLACK_GOOP || w == W_ICE_GOOP; }
@@ -120,6 +123,7 @@ struct FluddWeapons : sms::Mod {
 	coins::Magnet magnet;       // the Rifle's Coin Magnet
 	aim::Shoulder shoulder;     // the shoulder aim (a third-person shooter's)
 	rocket_aim::Aim rocketAim;  // carried rockets fired to the middle of the screen ("rocket_aim")
+	portals::Gun pg;            // the Portal gun
 	int aimKey = -1;            // its key (key.aim; none by default: L is the controller's)
 	double lastCamera = 0;
 	float muzzleOf[2][3] = {};  // each player's pack's gun's muzzle, as last placed (third person)
@@ -153,6 +157,7 @@ struct FluddWeapons : sms::Mod {
 		bool sawFirst = false;      // ...and first person has come on for it
 		double zoomedAt  = 0;       // when the zoom came on (the scope comes in with it)
 		bool upWasDown = false, rightWasDown = false, leftWasDown = false;
+		bool rWas = false; // R last tick (the Portal gun fires once a press)
 	};
 	Player ps[2];
 	int cur = 0; // the player being worked on
@@ -833,6 +838,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("weapon_on_5", "Electric goop on", true);
 		preset.optionBool("weapon_on_6", "Black goop on", true);
 		preset.optionBool("weapon_on_7", "Ice goop on", true);
+		preset.optionBool("weapon_on_8", "Portal gun on", true);
 		preset.optionChoice("weapon_key_0", "Keyboard key for FLUDD", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 1);
 		preset.optionChoice("weapon_key_1", "Keyboard key for the Rifle", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 5);
 		preset.optionChoice("weapon_key_2", "Keyboard key for the Submachine gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 4);
@@ -841,6 +847,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("weapon_key_5", "Keyboard key for Electric goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 6);
 		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 2);
 		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 8);
+		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 9);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
 		preset.optionBool("third_person_models", "Weapon packs in place of FLUDD in third person", true);
@@ -951,6 +958,8 @@ struct FluddWeapons : sms::Mod {
 				For w(*this, pl);
 				switchWeapon(pad(pl));
 				toggleZoom(pad(pl));
+				if (weaponNow() == W_PORTAL) // D-pad up: the other colour next; held: both closed
+					pg.upButton(pl, (pad(pl).held & SMS_PAD_UP) != 0, eng.time);
 			}
 		});
 
@@ -977,6 +986,8 @@ struct FluddWeapons : sms::Mod {
 		// this mod's own shots (a game with the mod API's water drops and actors)
 		eng.api = &api();
 		eng.mod = handle();
+		pg.api  = &api();
+		pg.mod  = handle();
 		gp.api  = &api();
 		gp.mod  = handle();
 		s_goop  = &gp;
@@ -1043,6 +1054,7 @@ struct FluddWeapons : sms::Mod {
 			}
 			eng.stageReset();
 			gp.stageReset();
+			pg.reset();
 			magnet.stageLoaded();
 		});
 		on(SMS_EV_STAGE_START, [this](SmsEvent&) { playing = true; });
@@ -1115,7 +1127,7 @@ struct FluddWeapons : sms::Mod {
 				return;
 			const int coins = api().game->coins ? api().game->coins() : 0;
 			if (coins >= 75) // 75 coins: every weapon
-				unlockWeapons(0xFEu, "Every weapon picked up");
+				unlockWeapons(0x1FEu, "Every weapon picked up");
 			else if (coins >= 20) // 20 coins: the Black and Ice goop
 				unlockWeapons((1u << 6) | (1u << 7), "Black and ice goop picked up");
 			for (int pl = 0; pl < players(); pl++) {
@@ -1161,6 +1173,8 @@ struct FluddWeapons : sms::Mod {
 		on<SmsEvItem>(SMS_EV_ITEM_COLLECTED, [this](SmsEvItem& e) {
 			if (!setting("weapons_from_nozzles", 1) || !playing)
 				return;
+			if (e.kind == SMS_ITEM_BLUE_COIN) // a blue coin: the Portal gun
+				unlockWeapons(1u << 8, "Portal gun picked up");
 			if (e.kind == SMS_ITEM_ONE_UP) { // a 1-Up: one weapon not had yet, by chance
 				int left[kWeaponCount], n = 0;
 				for (int w = 1; w < kWeaponCount; w++)
@@ -1215,10 +1229,16 @@ struct FluddWeapons : sms::Mod {
 				eng.playerTurn(pl, shotWeapon(w) ? w : 0, P().rHeld && fireNow, s.first_person && s.held,
 				               eng.cur(w), eng.curSettings(w));
 				drawModels(pl, w, s);
+				if (w == W_PORTAL && P().rHeld && !P().rWas && fireNow) // the Portal gun: a shot a press
+					firePortal(pl, s);
+				P().rWas = P().rHeld && w == W_PORTAL;
+				pg.warp(pl, eng.time);
 			}
 			eng.normalDefeat = setting("normal_defeat", 0) ? (float)setting("normal_defeat_time", 4) / 10.0f : 0.0f;
 			eng.looksTick(dt);
 			eng.looksDraw();
+			pg.tick(eng.time, t.dt);
+			pg.draw(eng.time);
 			if (ownGoop()) {
 				goopSettings();
 				int kinds[2]  = {0, 0};
@@ -1240,7 +1260,7 @@ struct FluddWeapons : sms::Mod {
 			const int w = weaponNow();
 			if (ownGoop()) // a goop weapon: FLUDD's own stream made goop (none: its water)
 				gp.onEmit(e, isGoop(w) && !shotWeapon(w) ? w : 0);
-			return shotWeapon(w) ? SMS_CANCEL : SMS_CONTINUE;
+			return shotWeapon(w) || w == W_PORTAL ? SMS_CANCEL : SMS_CONTINUE;
 		});
 		// a drop landing: goop leaves goop, water washes it (the SMG's shot a good splash, the
 		// bazooka's none with the rocket jump keys held)
@@ -1306,6 +1326,7 @@ struct FluddWeapons : sms::Mod {
 			if (d.mode != SMS_MODE_STAGE)
 				return;
 			drawScope(); // (co-op: each player's in their half)
+			drawPortalSign(d);
 			shoulder.drawCrosshair(draw(), setting("shoulder_aim_crosshair_color", 8));
 			if (core().time() > toastUntil)
 				return;
@@ -1323,6 +1344,72 @@ struct FluddWeapons : sms::Mod {
 		return 0;
 	}
 
+	// The Portal gun's shot for the selected player: from FLUDD's nozzle, aimed where the view's aim is
+	// (first person), the shoulder aim's crosshair, or the middle of the screen (third person)
+	void firePortal(int pl, const SmsHeldFluddState& s)
+	{
+		SmsPlayer m = SmsPlayer();
+		m.size      = sizeof m;
+		if (!api().player->get(&m) || !m.valid)
+			return;
+		shots::V eye(m.position.x, m.position.y + 100.0f, m.position.z), f;
+		const float a = m.yaw * (3.14159265f / 180.0f);
+		f = shots::V(sinf(a), 0.0f, cosf(a));
+		const SmsHeldFluddApi* h = heldFluddApi(api());
+		SmsVec3 se, sf;
+		SmsCamera c = SmsCamera();
+		c.size = sizeof c;
+		if (s.first_person && s.held && HELD_HAS(h, aim) && h->aim && h->aim(&se, &sf))
+			eye = shots::V(se), f = shots::V(sf).unit();
+		else if (pl == 0 && eng.aimOn) { // the shoulder aim
+			eye = shots::V(m.position.x, m.position.y + 110.0f, m.position.z);
+			const shots::V to = eng.aimPoint - eye;
+			f = to.len() > 200.0f ? to.unit() : eng.aimWay;
+		} else if (pl == 0 && api().camera && api().camera->get && api().camera->get(&c) && c.valid) {
+			// the middle of the screen: what the camera's middle line meets beyond him
+			const shots::V cp(c.position), d = (shots::V(c.target) - cp).unit();
+			if (d.len() > 0.5f) {
+				const float past = (shots::V(m.position) - cp).dot(d) + 60.0f;
+				shots::V hit;
+				const shots::V start = cp + d * (past > 0.0f ? past : 0.0f);
+				if (pg.ray(start, start + d * portals::kReach, &hit))
+					f = (hit - eye).unit();
+				else
+					f = d;
+			}
+		}
+		SmsWaterDrop dr = SmsWaterDrop();
+		dr.size = sizeof dr;
+		const shots::V muzzle = api().water && api().water->nozzle_drop(pl, &dr) ? shots::V(dr.position) : eye;
+		pg.fire(pl, muzzle, eye, f, eng.time);
+	}
+
+	// The Portal gun's sign in the middle of the screen: blue on the left, orange on the right, full when
+	// that portal is open, the next one's brighter
+	void drawPortalSign(const SmsEvDraw& d)
+	{
+		bool any = false;
+		int nextOf = 0;
+		for (int pl = 0; pl < players() && !any; pl++) {
+			For f(*this, pl);
+			if (weaponNow() == W_PORTAL)
+				any = true, nextOf = pg.nextColor[pl];
+		}
+		if (!any || !canFire())
+			return;
+		const float cx = d.canvas_w * 0.5f, cy = d.canvas_h * 0.5f, r = 15.0f;
+		for (int i = 0; i < 2; i++) {
+			const int* rgb = portals::kRim[i];
+			const int alpha = nextOf == i ? 255 : 150;
+			const SmsColor col = SMS_RGBA(rgb[0], rgb[1], rgb[2], alpha);
+			const float th = pg.portal[i].on ? 4.0f : 2.0f;
+			for (int k = 0; k < 8; k++) { // a half ring: the left one blue, the right one orange
+				const float a0 = (i ? -1.2f : 1.94f) + k * 0.3f, a1 = a0 + 0.3f;
+				draw().line(cx + cosf(a0) * r, cy - sinf(a0) * r, cx + cosf(a1) * r, cy - sinf(a1) * r, th, col);
+			}
+		}
+	}
+
 	// A player's controller as read (`s`): R the weapon's while one can fire (kept from the game)
 	void padRead(SmsPadStatus& s)
 	{
@@ -1337,7 +1424,7 @@ struct FluddWeapons : sms::Mod {
 			// it not full (it fills up as R is held, as ever); the weapon does not fire then
 			SmsPlayer pl = SmsPlayer();
 			pl.size = sizeof pl;
-			if (player().get(&pl) && pl.has_fludd && !pl.on_yoshi
+			if (weaponNow() != W_PORTAL && player().get(&pl) && pl.has_fludd && !pl.on_yoshi // (the Portal gun needs no water)
 			    && (pl.water <= 0 || (pl.in_water && pl.water < pl.max_water))) {
 				rHeld = false;
 				return;
