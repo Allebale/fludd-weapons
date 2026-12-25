@@ -164,13 +164,13 @@ struct Gun {
 		return false;
 	}
 
-	// a shot of `color` from the muzzle, aimed from `eye` along `f`
-	void fire(int player, const V& muzzle, const V& eye, const V& f, double now)
+	// a shot from the muzzle, aimed from `eye` along `f`: `pick` 0 blue, 1 orange, -1 the next one in turn
+	void fire(int player, const V& muzzle, const V& eye, const V& f, double now, int pick)
 	{
 		if (!hasRay() || now < ready[player])
 			return;
 		ready[player] = now + kEvery;
-		const int color = nextColor[player];
+		const int color = pick == 0 || pick == 1 ? pick : nextColor[player];
 		nextColor[player] = 1 - color;
 		Bolt* b = &bolts[0];
 		for (Bolt& c : bolts)

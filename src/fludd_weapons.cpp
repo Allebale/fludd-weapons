@@ -125,6 +125,7 @@ struct FluddWeapons : sms::Mod {
 	rocket_aim::Aim rocketAim;  // carried rockets fired to the middle of the screen ("rocket_aim")
 	portals::Gun pg;            // the Portal gun
 	int aimKey = -1;            // its key (key.aim; none by default: L is the controller's)
+	int mouseLeft = -1, mouseRight = -1; // the mouse's buttons (a game with them as keys): the Portal gun's blue and orange
 	double lastCamera = 0;
 	float muzzleOf[2][3] = {};  // each player's pack's gun's muzzle, as last placed (third person)
 	SmsVec3 muzzleMario[2] = {}; // where Mario was then
@@ -1034,6 +1035,8 @@ struct FluddWeapons : sms::Mod {
 		magnet.mod    = handle();
 		shoulder.api  = &api();
 		aimKey        = api().input->bind_key(handle(), "aim", "");
+		mouseLeft     = api().input->key_from_name("MOUSE_LEFT"); // -1 on a game without the mouse's buttons as keys
+		mouseRight    = api().input->key_from_name("MOUSE_RIGHT");
 		on<SmsEvActor>(SMS_EV_ACTOR_SPAWN, [this](SmsEvActor& e) { magnet.spawned(e.object, e.actor_type, eng.time); });
 		eng.defeatCtx = this;
 		eng.onDefeat  = [](void* ctx, int pl, int weapon, const shots::V& at) {
@@ -1230,7 +1233,13 @@ struct FluddWeapons : sms::Mod {
 				               eng.cur(w), eng.curSettings(w));
 				drawModels(pl, w, s);
 				if (w == W_PORTAL && P().rHeld && !P().rWas && fireNow) // the Portal gun: a shot a press
-					firePortal(pl, s);
+					firePortal(pl, s, -1);
+				if (w == W_PORTAL && pl == 0 && fireNow) { // left click blue, right click orange
+					if (mouseLeft > 0 && api().input->key_pressed(mouseLeft))
+						firePortal(pl, s, 0);
+					else if (mouseRight > 0 && api().input->key_pressed(mouseRight))
+						firePortal(pl, s, 1);
+				}
 				P().rWas = P().rHeld && w == W_PORTAL;
 				pg.warp(pl, eng.time);
 			}
@@ -1346,7 +1355,7 @@ struct FluddWeapons : sms::Mod {
 
 	// The Portal gun's shot for the selected player: from FLUDD's nozzle, aimed where the view's aim is
 	// (first person), the shoulder aim's crosshair, or the middle of the screen (third person)
-	void firePortal(int pl, const SmsHeldFluddState& s)
+	void firePortal(int pl, const SmsHeldFluddState& s, int color)
 	{
 		SmsPlayer m = SmsPlayer();
 		m.size      = sizeof m;
@@ -1381,7 +1390,7 @@ struct FluddWeapons : sms::Mod {
 		SmsWaterDrop dr = SmsWaterDrop();
 		dr.size = sizeof dr;
 		const shots::V muzzle = api().water && api().water->nozzle_drop(pl, &dr) ? shots::V(dr.position) : eye;
-		pg.fire(pl, muzzle, eye, f, eng.time);
+		pg.fire(pl, muzzle, eye, f, eng.time, color);
 	}
 
 	// The Portal gun's sign in the middle of the screen: blue on the left, orange on the right, full when
@@ -1414,6 +1423,13 @@ struct FluddWeapons : sms::Mod {
 	void padRead(SmsPadStatus& s)
 	{
 		bool& rHeld = P().rHeld;
+		// the Portal gun's clicks (player 1's: the keyboard and mouse): not a jump (A) or a dive (B) as well
+		if (cur == 0 && weaponNow() == W_PORTAL && canFire()) {
+			if (mouseLeft > 0 && api().input->key_down(mouseLeft))
+				s.buttons &= (uint16_t)~SMS_PAD_A;
+			if (mouseRight > 0 && api().input->key_down(mouseRight))
+				s.buttons &= (uint16_t)~SMS_PAD_B;
+		}
 		{
 			rHeld           = (s.buttons & SMS_PAD_R) || s.trigger_r >= 60;
 			if (onCoaster && s.trigger_r >= 60)
