@@ -350,7 +350,17 @@ struct Gun {
 		int out = -1;
 		double at = -10;
 	};
-	Through through[16];
+	Through through[24];
+
+	bool nearMario(const V& p, float r) const
+	{
+		SmsPlayer m = SmsPlayer();
+		m.size      = sizeof m;
+		if (!api->player->get(&m) || !m.valid)
+			return false;
+		const V d = p - V(m.position);
+		return d.dot(d) < r * r;
+	}
 
 	Through* throughOf(SmsObject o)
 	{
@@ -365,7 +375,8 @@ struct Gun {
 		return free;
 	}
 
-	void passActors(double now)
+	// `items`: also any other moving thing (a thrown fruit, a barrel, a coin flying) that is no character or enemy
+	void passActors(double now, bool people, bool items)
 	{
 		if (!portal[0].on || !portal[1].on || !api->actor || api->actor->size < offsetof(SmsActorApi, set_yaw) + sizeof(void*)
 		    || !api->actor->near || !api->actor->set_position)
@@ -374,14 +385,30 @@ struct Gun {
 			const Portal& a = portal[i];
 			const Portal& b = portal[1 - i];
 			const bool floor = a.n.y > 0.5f, ceiling = a.n.y < -0.5f;
-			SmsObject found[24];
+			SmsObject found[32];
 			const SmsVec3 c = a.pos.s();
-			const int n     = api->actor->near(&c, 400.0f, SMS_ACTOR_FLAG_CHARACTER | SMS_ACTOR_FLAG_WALKS | SMS_ACTOR_FLAG_SMALL_ENEMY, found, 24);
-			for (int k = 0; k < n && k < 24; k++) {
+			const uint32_t kPeople = SMS_ACTOR_FLAG_CHARACTER | SMS_ACTOR_FLAG_WALKS | SMS_ACTOR_FLAG_SMALL_ENEMY;
+			const int n = api->actor->near(&c, 400.0f, items ? 0u : kPeople, found, 32);
+			for (int k = 0; k < n && k < 32; k++) {
 				const SmsObject o = found[k];
 				SmsVec3 sp;
 				if (!api->game->object_position(o, &sp))
 					continue;
+				const uint32_t fl = api->actor->flags ? api->actor->flags(o) : 0;
+				const bool person = (fl & kPeople) != 0;
+				if (person ? !people : !items)
+					continue;
+				bool item = false;
+				if (!person) { // an item: only one moving or in the air (no lamp post or tree), never near a Mario
+					SmsVec3 iv = SmsVec3();
+					if (!api->actor->velocity || !api->actor->velocity(o, &iv))
+						continue;
+					if (!(fl & SMS_ACTOR_FLAG_AIRBORNE) && iv.x * iv.x + iv.y * iv.y + iv.z * iv.z < 1.0f)
+						continue;
+					if (nearMario(V(sp), 130.0f))
+						continue; // (held, or Mario himself)
+					item = true;
+				}
 				float radius = 40.0f, height = 120.0f;
 				if (api->actor->hit_size)
 					api->actor->hit_size(o, &radius, &height);
@@ -418,11 +445,15 @@ struct Gun {
 				const V at  = bFloor ? mid : bCeiling ? mid - V(0, height, 0) : mid - V(0, height * 0.5f, 0);
 				const SmsVec3 ap = at.s();
 				api->actor->set_position(o, &ap);
-				if (api->actor->set_flags)
-					api->actor->set_flags(o, SMS_ACTOR_FLAG_AIRBORNE, 0); // in the air: the game's own fall
-				if (api->actor->set_velocity) {
-					const SmsVec3 ov = out.s();
-					api->actor->set_velocity(o, &ov);
+				const SmsVec3 ov = out.s();
+				// a fruit or a ball: thrown that way as by a blast (its own throw); else in the air with that speed
+				const bool knocked = item && api->actor->size >= offsetof(SmsActorApi, knock) + sizeof(void*) && api->actor->knock
+				                     && api->actor->knock(o, &ov);
+				if (!knocked) {
+					if (api->actor->set_flags)
+						api->actor->set_flags(o, SMS_ACTOR_FLAG_AIRBORNE, 0); // in the air: the game's own fall
+					if (api->actor->set_velocity)
+						api->actor->set_velocity(o, &ov);
 				}
 				const float h = sqrtf(out.x * out.x + out.z * out.z);
 				if (api->actor->set_yaw && (h > 1.0f || (!bFloor && !bCeiling)))
@@ -430,7 +461,7 @@ struct Gun {
 				t->out = 1 - i, t->at = now;
 				burst(b.pos, b.n, 1 - i, 4, 250.0f);
 				api->core->log(mod, SMS_LOG_INFO, "portal: %s through the %s one, out at %.0f a tick (in %.0f %.0f %.0f)",
-					               api->actor->kind && api->actor->size >= offsetof(SmsActorApi, kind) + sizeof(void*) && api->actor->kind(o) == SMS_KIND_CHARACTER ? "a character" : "an enemy",
+					               api->actor->kind && api->actor->size >= offsetof(SmsActorApi, kind) + sizeof(void*) && api->actor->kind(o) == SMS_KIND_CHARACTER ? "a character" : item ? "an item" : "an enemy",
 					               i ? "orange" : "blue", out.len(), vel.x, vel.y, vel.z);
 			}
 		}

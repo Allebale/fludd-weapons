@@ -943,6 +943,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("ice_goop_fast", "Ice goop makes you move fast", true);
 		preset.optionNumber("black_goop_speed", "Black goop speed (percent)", 500, 50, 1000, 10);
 		preset.optionBool("portal_npcs", "Characters and enemies go through portals too", true);
+		preset.optionBool("portal_items", "Thrown fruit and other moving things go through portals too", true);
 		preset.optionBool("portal_gun_look", "Portal gun in a white shell look", true);
 		preset.optionNumber("portal_entry", "Portal entry size, easier to go in when fast (percent)", 100, 100, 400, 10);
 		{ // a button: the test cube in front of Mario
@@ -1246,8 +1247,8 @@ struct FluddWeapons : sms::Mod {
 				eng.setStats(w, shotSettings(w));
 			eng.followStraight(dt);
 			// the water through the portals: FLUDD's, the goop's, the guns' shots and the bazooka's
-			if (setting("portal_npcs", 1))
-				pg.passActors(eng.time); // characters and walking enemies too
+			if (setting("portal_npcs", 1) || setting("portal_items", 1)) // characters, walking enemies, items too
+				pg.passActors(eng.time, setting("portal_npcs", 1) != 0, setting("portal_items", 1) != 0);
 			pg.passDrops([this](uint32_t tag, const shots::V& at, const shots::V& v) { eng.portalWarped(tag, at, v); });
 			eng.followShoves(dt);
 			eng.popTick();
