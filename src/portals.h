@@ -560,6 +560,8 @@ struct Gun {
 		// would be without that limit (freeFall, counted every tick)
 		if (vel.y < -60.0f && freeVel[player] < vel.y)
 			vel.y = freeVel[player] < -220.0f ? -220.0f : freeVel[player];
+		if (haveGlide && glideVX * glideVX + glideVZ * glideVZ > vel.x * vel.x + vel.z * vel.z)
+			vel = V(glideVX, vel.y, glideVZ); // gliding on black goop: that speed, not his own step
 		for (int i = 0; i < 2; i++) {
 			const Portal& a = portal[i];
 			const Portal& b = portal[1 - i];
