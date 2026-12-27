@@ -696,7 +696,7 @@ struct FluddWeapons : sms::Mod {
 		} else if (w == W_SMG) {
 			s.every    = (float)setting("smg_rate", 14) / 100.0f;
 			s.push     = (float)setting("smg_push", 90) / 100.0f;
-			s.toDefeat = eng.brutal ? 1 : setting("smg_defeat", 6);
+			s.toDefeat = eng.brutal ? 2 : setting("smg_defeat", 6); // (Brutal Mario: two hits)
 			s.water    = setting("smg_water", 16);
 			s.hitSize  = (float)setting("smg_hit", 100) / 100.0f;
 			s.dropSize = (float)setting("smg_blob", 20) / 100.0f;
