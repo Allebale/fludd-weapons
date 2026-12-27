@@ -570,6 +570,8 @@ struct Engine {
 		if (h && h->size >= offsetof(SmsHeldFluddApi, kick) + sizeof(void*) && h->kick)
 			h->kick(k.kick);
 		pl.soundUntil = time + (weapon == BAZOOKA ? 0.45 : weapon == SMG ? 0.1 : 0.3);
+		if (brutal && (weapon == RIFLE || weapon == SMG) && playClip(weapon == RIFLE ? rifleClip : smgClip, 1.0f))
+			pl.soundUntil = time; // Brutal Mario's gunshot, not the spray's sound
 		pl.shotAt     = time;
 		pl.shotWeapon = weapon;
 		if (weapon == BAZOOKA) {
@@ -762,6 +764,12 @@ struct Engine {
 			}
 			if (moved == 2) { // against a wall: those the game defeats so (Strollin' Stus) are, hard enough
 				if (h.vx * h.vx + h.vz * h.vz > 6.0f * 6.0f && api->actor->wall_defeat(h.enemy)) {
+					if (wallDefeatEvent) { // Brutal Mario bursts it there
+						WallDefeat wd;
+						wd.enemy = h.enemy;
+						api->game->object_position(h.enemy, &wd.at);
+						api->core->emit(mod, wallDefeatEvent, &wd, sizeof wd);
+					}
 					h.vx = h.vz = 0.0f;
 					continue;
 				}
@@ -1204,6 +1212,42 @@ struct Engine {
 	// rising smoke. All of it soft pictures turned to the view (drawn in each view: SMS_EV_DRAW_SCENE), fire
 	// and light added to what is behind, smoke laid over it; the rocket's body a model.
 	bool guns = false;
+	// Brutal Mario loaded (it says so each tick): the Rifle and Bazooka defeat in one hit (fludd_weapons.cpp),
+	// and the guns have its sounds (mod/sounds/*.raw: 16-bit mono at 32000 a second, through audio->play_clip)
+	bool brutal = false;
+	std::vector<int16_t> rifleClip, smgClip, rocketClip;
+	bool clipsTried = false;
+	void loadClips()
+	{
+		clipsTried = true;
+		const std::string dir = std::string(api->core->mod_dir(mod)) + "/sounds/";
+		auto load = [&dir](const char* name, std::vector<int16_t>& out) {
+			if (FILE* f = fopen((dir + name).c_str(), "rb")) {
+				fseek(f, 0, SEEK_END);
+				const long n = ftell(f);
+				fseek(f, 0, SEEK_SET);
+				out.resize((size_t)(n > 0 ? n / 2 : 0));
+				if (!out.empty() && fread(&out[0], 2, out.size(), f) != out.size())
+					out.clear();
+				fclose(f);
+			}
+		};
+		load("rifle.raw", rifleClip), load("smg.raw", smgClip), load("rocket_explosion.raw", rocketClip);
+	}
+	bool playClip(const std::vector<int16_t>& c, float volume)
+	{
+		if (!clipsTried)
+			loadClips();
+		if (c.empty() || api->audio->size < offsetof(SmsAudioApi, play_clip) + sizeof(void*) || !api->audio->play_clip)
+			return false;
+		return api->audio->play_clip(&c[0], (int)c.size(), 32000, volume) != 0;
+	}
+	// a wall defeat (an enemy thrown against a wall, defeated so): told to Brutal Mario, which bursts it
+	uint32_t wallDefeatEvent = 0;
+	struct WallDefeat {
+		SmsObject enemy;
+		SmsVec3 at;
+	};
 	struct Tracer {
 		V from, way;
 		float reach = 0, at = 0, life = 0; // at: how far its head has gone
@@ -2195,7 +2239,7 @@ struct Engine {
 			api->game->particle(0xC5, &c); // EXPLOSION_JPA_MS_BOMB_BOMB, _SMOKE, _HAHEN (where the stage has them)
 			api->game->particle(0xC4, &c);
 			api->game->particle(0xC6, &c);
-			if (api->audio->size >= offsetof(SmsAudioApi, play_sound_at) + sizeof(void*))
+			if (!(brutal && playClip(rocketClip, 1.0f)) && api->audio->size >= offsetof(SmsAudioApi, play_sound_at) + sizeof(void*))
 				api->audio->play_sound_at(kSoundExplosion, &c);
 			return;
 		}
@@ -2235,7 +2279,7 @@ struct Engine {
 		d.position  = V(at.x, at.y + 60.0f, at.z).s();
 		d.velocity  = V(0.0f, 12.0f, 0.0f).s();
 		api->water->emit(&d);
-		if (api->audio->size >= offsetof(SmsAudioApi, play_sound_at) + sizeof(void*))
+		if (!(brutal && playClip(rocketClip, 1.0f)) && api->audio->size >= offsetof(SmsAudioApi, play_sound_at) + sizeof(void*))
 			api->audio->play_sound_at(kSoundExplosion, &c);
 	}
 

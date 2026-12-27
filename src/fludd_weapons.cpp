@@ -112,6 +112,7 @@ static const FluddWeaponsGoop s_goopService = {sizeof(FluddWeaponsGoop), goopSet
 struct FluddWeapons : sms::Mod {
 	float bumpYaw = 0, bumpSpeed = 0; // Mario's facing and speed last tick ("no_wall_bump")
 	double gunsSaid = -1; // when Brutal Mario last said its bullets and rockets are on (brutal-mario.guns)
+	double brutalSaid = -1; // when Brutal Mario last said it is loaded (brutal-mario.here)
 	using sms::Mod::Mod;
 	~FluddWeapons() { s_goop = nullptr; }
 	// a weapon's name, black goop's as ice when it is
@@ -688,7 +689,7 @@ struct FluddWeapons : sms::Mod {
 		if (w == W_RIFLE) {
 			s.every    = (float)setting("rifle_rate", 13) / 10.0f;
 			s.push     = (float)setting("rifle_push", 300) / 100.0f;
-			s.toDefeat = setting("rifle_defeat", 2);
+			s.toDefeat = eng.brutal ? 1 : setting("rifle_defeat", 2); // (Brutal Mario: one hit)
 			s.water    = setting("rifle_water", 16);
 			s.hitSize  = (float)setting("rifle_hit", 100) / 100.0f;
 			s.dropSize = (float)setting(P().zoomed && inView ? "rifle_blob_scope" : inView ? "rifle_blob" : "rifle_blob_third", P().zoomed && inView ? 20 : 80) / 100.0f;
@@ -704,7 +705,7 @@ struct FluddWeapons : sms::Mod {
 			const bool jump = inView ? rocketJumpOn() : down;
 			s.every    = (float)setting("bazooka_rate", 8) / 10.0f;
 			s.range    = (float)setting("bazooka_range", 100) / 100.0f;
-			s.toDefeat = setting("bazooka_defeat", 3);
+			s.toDefeat = eng.brutal ? 1 : setting("bazooka_defeat", 3);
 			s.water    = setting("bazooka_water", 60);
 			s.burst    = (float)setting(jump ? "bazooka_burst_jump" : inView ? "bazooka_burst" : "bazooka_burst_third", inView || jump ? 130 : 400) / 100.0f;
 			s.aimDown  = down;
@@ -1160,9 +1161,14 @@ struct FluddWeapons : sms::Mod {
 			const uint32_t gunsEvent = core().event_id("brutal-mario.guns");
 			if (gunsEvent)
 				on(gunsEvent, [this](SmsEvent&) { gunsSaid = eng.time; });
+			const uint32_t hereEvent = core().event_id("brutal-mario.here");
+			if (hereEvent)
+				on(hereEvent, [this](SmsEvent&) { brutalSaid = eng.time; });
+			eng.wallDefeatEvent = core().event_id("fludd-weapons.wall_defeat");
 		}
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
-			eng.guns = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;
+			eng.guns   = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;
+			eng.brutal = brutalSaid >= 0 && eng.time - brutalSaid < 0.5;
 			if (rocketAim.wait > 0) { // the rocket just fired, given its speed: to the middle of the screen
 				SmsPlayer m = SmsPlayer();
 				m.size      = sizeof m;
