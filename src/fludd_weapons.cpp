@@ -801,6 +801,7 @@ struct FluddWeapons : sms::Mod {
 			s.dropSize = (float)setting(P().zoomed && inView ? "rifle_blob_scope" : inView ? "rifle_blob" : "rifle_blob_third", P().zoomed && inView ? 20 : 80) / 100.0f;
 		} else if (w == W_SMG) {
 			s.every    = (float)setting("smg_rate", 14) / 100.0f;
+			s.range    = (float)setting("smg_range", 30) / 30.0f; // (metres: its 3000 units at 30)
 			s.push     = (float)setting("smg_push", 90) / 100.0f;
 			s.toDefeat = eng.brutal ? 2 : setting("smg_defeat", 6); // (Brutal Mario: two hits)
 			s.water    = setting("smg_water", 16);
@@ -988,6 +989,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rifle_blob_scope", "Rifle blob size while zoomed (percent)", 20, 20, 400, 10);
 		preset.optionNumber("rifle_blob_third", "Rifle blob size in third person (percent)", 80, 20, 400, 10);
 		preset.optionNumber("smg_rate", "Submachine gun fire rate (hundredths of a second)", 14, 1, 100, 1);
+		preset.optionNumber("smg_range", "Submachine gun range (metres)", 30, 5, 600, 5);
 		preset.optionNumber("smg_push", "Submachine gun push (percent, under 100 weaker than FLUDD)", 90, 0, 400, 10);
 		preset.optionNumber("smg_defeat", "Submachine gun shots to defeat", 6, 1, 10, 1);
 		preset.optionNumber("smg_water", "Submachine gun water per shot", 16, 0, 200, 2);

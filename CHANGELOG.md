@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Submachine gun range** (setting, metres, 30 as it was): how far its shots reach and hit, from 5 to 600 metres.
 - **Zoom with the right mouse button:** holding it zooms the Rifle (as D-pad up does, sniper scope and all) and now the Submachine gun too, which zooms less: it has a red dot sight (a 3D model in its blue) on its top in place of its carrying handle, with the First Person crosshair in its glass, and zoomed the whole gun comes up into the middle of the view, aimed down the sight (the First Person crosshair in its glass), the tracers and the flash from its muzzle there. Let go and the zoom ends. While it zooms, the right click doesn't dive. New settings: Right mouse button held zooms the Rifle and the Submachine gun (On), Submachine gun zoom (45), Submachine gun red dot sight while zoomed (On). D-pad up zooms the Submachine gun too.
 - **With Brutal Mario loaded:** a Submachine gun kill becomes a corpse Brutal Mario rolls about (on a game that can hold one still), every shot that reaches an enemy leaves a bullet hole, and characters can be shot (Brutal Mario kills them and makes them ghosts).
 - **With Brutal Mario loaded:** a Rifle or Bazooka shot (two from the Submachine gun) defeats an enemy, and it bursts at once (Brutal Mario is told), the Rifle and Submachine gun play gunshot sounds and the Bazooka's burst a rocket explosion (Allebale's recordings, at Brutal Mario's sound volume), and an enemy thrown against a wall and defeated there bursts into gore.

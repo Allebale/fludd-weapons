@@ -483,7 +483,8 @@ struct Engine {
 		Straight* st = nullptr;
 		if (k.straight) {
 			V at;
-			const float reachNow = (weapon == SMG ? kSmgReach : kRifleReach) * (s.range < 1.0f ? s.range : 1.0f);
+			// (the Submachine gun's range its setting's: s.range times its 30 metres)
+			const float reachNow = weapon == SMG ? kSmgReach * (s.range > 0.05f ? s.range : 1.0f) : kRifleReach * (s.range < 1.0f ? s.range : 1.0f);
 			SmsObject e = 0;
 			if (down) { // the ground below the muzzle
 				at = from + way * 2000.0f;
