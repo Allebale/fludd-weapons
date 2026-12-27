@@ -14,6 +14,7 @@
 #include "recommended_preset.h"
 #include "shots.h"
 #include "models.h"
+#include "sight.h"
 #include "goop.h"
 #include "coins.h"
 #include "aim.h"
@@ -122,6 +123,13 @@ struct FluddWeapons : sms::Mod {
 	shots::Engine eng; // the shots, hits and bursts (the mod API's water drops and actors)
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
+	SmsMesh sightMesh = 0; // the Submachine gun's red dot sight (sight.h)
+	// each view as it was last drawn (SMS_EV_DRAW_SCENE): where from, and its right, up and ahead
+	struct View {
+		bool known = false;
+		float eye[3], right[3], up[3], ahead[3];
+	};
+	View views[2];
 	bool modelsMade = false;
 	coins::Magnet magnet;       // the Rifle's Coin Magnet
 	aim::Shoulder shoulder;     // the shoulder aim (a third-person shooter's)
@@ -524,6 +532,51 @@ struct FluddWeapons : sms::Mod {
 		return shift > -1e29f ? shift : 0.0f;
 	}
 
+	// Zoomed with the Submachine gun: its sight held up in the middle of the view, the dot on the view's
+	// middle, coming up into it as the zoom comes on. Drawn in the held frame (it moves with the view at
+	// once), put where the last drawn view had its middle. The tracers then start under it.
+	bool sightUp(int pl)
+	{
+		const SmsApi& a = api();
+		const View& v = views[pl & 1];
+		float H[3][4];
+		if (!v.known || !a.models->frame(SMS_FRAME_HELD, pl, H))
+			return false;
+		float in = (float)((core().time() - P().zoomedAt) / 0.18);
+		in       = in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
+		const float ease = in * in * (3.0f - 2.0f * in);
+		const float d = 34.0f, k = 66.0f; // how far ahead the frame is, and the sight's size (its units to the game's)
+		const float drop = (1.0f - ease) * 30.0f; // (below, rising)
+		float O[3], D[3][3];
+		for (int r = 0; r < 3; r++) {
+			O[r] = v.eye[r] + v.ahead[r] * (d - sight::kDotY * k) - v.up[r] * (sight::kDotZ * k + drop);
+			D[r][0] = v.right[r] * k, D[r][1] = v.ahead[r] * k, D[r][2] = v.up[r] * k;
+		}
+		// the held frame's axes inverted: world into its own
+		const float a00 = H[0][0], a01 = H[0][1], a02 = H[0][2], a10 = H[1][0], a11 = H[1][1], a12 = H[1][2], a20 = H[2][0],
+		            a21 = H[2][1], a22 = H[2][2];
+		const float det = a00 * (a11 * a22 - a12 * a21) - a01 * (a10 * a22 - a12 * a20) + a02 * (a10 * a21 - a11 * a20);
+		if (fabsf(det) < 1e-9f)
+			return false;
+		const float inv[3][3] = {{(a11 * a22 - a12 * a21) / det, (a02 * a21 - a01 * a22) / det, (a01 * a12 - a02 * a11) / det},
+		                         {(a12 * a20 - a10 * a22) / det, (a00 * a22 - a02 * a20) / det, (a02 * a10 - a00 * a12) / det},
+		                         {(a10 * a21 - a11 * a20) / det, (a01 * a20 - a00 * a21) / det, (a00 * a11 - a01 * a10) / det}};
+		float place[3][4];
+		const float rel[3] = {O[0] - H[0][3], O[1] - H[1][3], O[2] - H[2][3]};
+		for (int r = 0; r < 3; r++) {
+			for (int c = 0; c < 3; c++)
+				place[r][c] = inv[r][0] * D[0][c] + inv[r][1] * D[1][c] + inv[r][2] * D[2][c];
+			place[r][3] = inv[r][0] * rel[0] + inv[r][1] * rel[1] + inv[r][2] * rel[2];
+		}
+		a.models->draw(sightMesh, SMS_FRAME_HELD, pl, place);
+		// the tracers from just under the sight's frame, on the view's middle line
+		shots::Engine::Player& ep = eng.players[pl & 1];
+		ep.sightAim = true;
+		for (int r = 0; r < 3; r++)
+			(&ep.sightFrom.x)[r] = v.eye[r] + v.ahead[r] * (d + 6.0f) - v.up[r] * (k * (sight::kDotZ - 0.06f));
+		return true;
+	}
+
 	void drawModels(int pl, int w, const SmsHeldFluddState& s)
 	{
 		const SmsApi& a = api();
@@ -536,6 +589,8 @@ struct FluddWeapons : sms::Mod {
 				pack[i]    = wmodels::make(a.models, handle(), wmodels::kPack[i]);
 				packGun[i] = wmodels::make(a.models, handle(), wmodels::kPackGun[i]);
 			}
+			const std::vector<SmsCorner> sc = sight::make();
+			sightMesh = a.models->create(handle(), sc.data(), (int)sc.size());
 		}
 		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : -1;
 		if (which < 0)
@@ -551,12 +606,25 @@ struct FluddWeapons : sms::Mod {
 		const bool climbing = (st & 0x1C0) == 0x140 && (i <= 0x1C || (i >= 0x28 && i <= 0x2F)); // MARIO_STATUS_TYPE_SPECIAL
 		const bool dead     = m.health <= 0;
 		int hide            = 0;
+		eng.players[pl & 1].sightAim = false;
 		if (s.first_person && s.held) { // held in view: the weapon in FLUDD's place
 			hide |= 1 << SMS_FRAME_HELD;
 			if (!climbing && !dead) {
 				const float k = wmodels::kHeldScale[which];
 				const float place[3][4] = {{k, 0, 0, 0}, {0, k, 0, wmodels::kHeldAhead[which] - wmodels::kHeldMuzzle[which] * k}, {0, 0, k, 0}};
-				a.models->draw(held[which], SMS_FRAME_HELD, pl, place);
+				const bool sighted = which == 2 && P().zoomed && setting("smg_sight", 1) && sightMesh;
+				if (!(sighted && sightUp(pl))) // zoomed through the sight: the gun out of sight, the sight in the middle
+					a.models->draw(held[which], SMS_FRAME_HELD, pl, place);
+				if (which == 2 && setting("smg_sight", 1) && sightMesh && !sighted) { // the sight on the gun's top
+					float on[3][4];
+					const float my = -0.02f, mz = 0.315f; // on its carrying rail, a little behind its middle
+					for (int r = 0; r < 3; r++) {
+						for (int c2 = 0; c2 < 3; c2++)
+							on[r][c2] = place[r][c2];
+						on[r][3] = place[r][1] * my + place[r][2] * mz + place[r][3];
+					}
+					a.models->draw(sightMesh, SMS_FRAME_HELD, pl, on);
+				}
 			}
 		}
 		if (setting("third_person_models", 1) && !climbing) { // on his back (co-op: the other's view of one held too)
@@ -818,7 +886,6 @@ struct FluddWeapons : sms::Mod {
 				hf->player_view(pl, &vx, &vy, &vw, &vh);
 			draw().clip_push(cw * vx, ch * vy, cw * vw, ch * vh);
 			scopeIn(pl, cw * vx, ch * vy, cw * vw, ch * vh);
-			sightIn(pl, cw * vx, ch * vy, cw * vw, ch * vh);
 			draw().clip_pop();
 		}
 	}
@@ -855,63 +922,6 @@ struct FluddWeapons : sms::Mod {
 			draw().line(x - mk, y + d, x + mk, y + d, t, hair);
 		}
 		draw().circle(x, y, h * 0.003f, SMS_RGBA(230, 30, 30, a));
-	}
-
-	// The Submachine gun's red dot sight while it is zoomed: a holographic sight's frame (a squared
-	// ring, rounded on top) on its housing, the glass faintly tinted, a red dot in the middle
-	bool sightShown() const
-	{
-		const SmsHeldFluddState s = state();
-		return P().zoomed && setting("smg_sight", 1) && s.first_person && s.held && chosen() == W_SMG;
-	}
-	void sightIn(int pl, float vx, float vy, float w, float h)
-	{
-		For f(*this, pl);
-		if (!sightShown())
-			return;
-		float in = (float)((core().time() - P().zoomedAt) / 0.2);
-		in       = in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
-		if (in < 0.05f)
-			return;
-		const float x = vx + w * 0.5f, y = vy + h * 0.5f;
-		const float rise = (1.0f - in) * h * 0.4f; // (it comes up into view)
-		const uint8_t a = (uint8_t)(255.0f * in);
-		const SmsColor metal = SMS_RGBA(38, 40, 36, a), dark = SMS_RGBA(20, 21, 19, a), edge = SMS_RGBA(92, 90, 78, a);
-		const float fw = h * 0.40f, fh = h * 0.36f, t = h * 0.022f;   // the frame round the glass
-		const float fx = x - fw * 0.5f, fy = y - fh * 0.52f + rise, r = fw * 0.22f;
-		// the glass: faintly blue-green
-		const SmsColor glass = SMS_RGBA(120, 170, 160, (uint8_t)(28 * in));
-		draw().rect(fx + t, fy + r, fw - 2 * t, fh - r - t, glass); // (under the rounded corners: narrower)
-		draw().rect(fx + r * 0.7f, fy + t, fw - 1.4f * r, r - t, glass);
-		// the frame: sides and bottom straight, the top rounded at its corners
-		draw().rect(fx, fy + r, t, fh - r, metal);
-		draw().rect(fx + fw - t, fy + r, t, fh - r, metal);
-		draw().rect(fx + r, fy, fw - 2 * r, t, metal);
-		for (int i = 0; i < 10; i++) { // the rounded top corners
-			const float a0 = 3.14159f * (1.0f + 0.05f * i), a1 = 3.14159f * (1.0f + 0.05f * (i + 1));
-			const float cx0 = fx + r, cy = fy + r, cx1 = fx + fw - r;
-			draw().line(cx0 + cosf(a0) * (r - t * 0.5f), cy + sinf(a0) * (r - t * 0.5f), cx0 + cosf(a1) * (r - t * 0.5f),
-			            cy + sinf(a1) * (r - t * 0.5f), t, metal);
-			draw().line(cx1 - cosf(a0) * (r - t * 0.5f), cy + sinf(a0) * (r - t * 0.5f), cx1 - cosf(a1) * (r - t * 0.5f),
-			            cy + sinf(a1) * (r - t * 0.5f), t, metal);
-		}
-		draw().line(fx + r, fy + t * 0.3f, fx + fw - r, fy + t * 0.3f, t * 0.25f, edge); // light along its top
-		draw().rect(fx - t * 0.3f, fy + fh - t, fw + t * 0.6f, t * 1.4f, dark);        // its bottom bar
-		for (int i = 0; i < 9; i++)                                                      // teeth along it
-			draw().rect(fx + t + (fw - 2 * t) * i / 9.0f, fy + fh - t * 1.6f, t * 0.45f, t * 0.6f, dark);
-		// the housing under it, down to the bottom of the view: wider below, a block with a dial
-		const float hy = fy + fh + t * 0.4f, bottom = vy + h + 2;
-		draw().triangle(x - fw * 0.46f, hy, x + fw * 0.46f, hy, x + fw * 0.62f, bottom, metal);
-		draw().triangle(x - fw * 0.46f, hy, x + fw * 0.62f, bottom, x - fw * 0.62f, bottom, metal);
-		draw().rect(x - fw * 0.30f, hy, fw * 0.60f, h * 0.075f, dark);
-		draw().circle(x, hy + h * 0.035f, h * 0.012f, SMS_RGBA(150, 120, 60, a)); // the brightness knob
-		draw().line(x - fw * 0.20f, hy + h * 0.11f, x + fw * 0.20f, hy + h * 0.11f, h * 0.004f, edge);
-		draw().circle_outline(x + fw * 0.12f, hy + h * 0.11f, h * 0.012f, h * 0.003f, edge);
-		draw().line(x - fw * 0.46f, hy, x - fw * 0.62f, bottom, h * 0.004f, edge); // its edges
-		draw().line(x + fw * 0.46f, hy, x + fw * 0.62f, bottom, h * 0.004f, edge);
-		// the red dot: a soft glow and a bright middle
-		draw().circle(x, y, h * 0.007f, SMS_RGBA(255, 40, 40, (uint8_t)(70 * in)));
-		draw().circle(x, y, h * 0.0035f, SMS_RGBA(255, 70, 60, a));
 	}
 
 	int load() override
@@ -1462,6 +1472,13 @@ struct FluddWeapons : sms::Mod {
 		});
 		// each view as its scene is drawn: the goop there
 		on<SmsEvDrawScene>(SMS_EV_DRAW_SCENE, [this](SmsEvDrawScene& e) {
+			if (e.view >= 0 && e.view < 2) { // the view as drawn (the zoomed sight is put in its middle)
+				View& v = views[e.view];
+				v.eye[0] = e.eye.x, v.eye[1] = e.eye.y, v.eye[2] = e.eye.z;
+				for (int c = 0; c < 3; c++)
+					v.right[c] = e.view_mtx[0][c], v.up[c] = e.view_mtx[1][c], v.ahead[c] = -e.view_mtx[2][c];
+				v.known = true;
+			}
 			if (ownGoop())
 				gp.draw(e);
 			eng.drawGunsScene(e); // Brutal Mario's bullets and rockets: their tracers, fire and smoke
@@ -1503,7 +1520,6 @@ struct FluddWeapons : sms::Mod {
 			underAt = core().time();
 			if (d.player >= 0 && d.player < players()) {
 				scopeIn(d.player, 0.0f, 0.0f, d.canvas_w, d.canvas_h);
-				sightIn(d.player, 0.0f, 0.0f, d.canvas_w, d.canvas_h);
 			}
 		});
 		on<SmsEvDraw>(SMS_EV_DRAW, [this](SmsEvDraw& d) {
