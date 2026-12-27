@@ -570,7 +570,7 @@ struct Engine {
 		if (h && h->size >= offsetof(SmsHeldFluddApi, kick) + sizeof(void*) && h->kick)
 			h->kick(k.kick);
 		pl.soundUntil = time + (weapon == BAZOOKA ? 0.45 : weapon == SMG ? 0.1 : 0.3);
-		if (brutal && (weapon == RIFLE || weapon == SMG) && playClip(weapon == RIFLE ? rifleClip : smgClip, 1.0f))
+		if (brutal && ((weapon == RIFLE && playClip(rifleClip, 1.0f)) || (weapon == SMG && playSmg(k.every))))
 			pl.soundUntil = time; // Brutal Mario's gunshot, not the spray's sound
 		pl.shotAt     = time;
 		pl.shotWeapon = weapon;
@@ -1241,6 +1241,29 @@ struct Engine {
 		if (c.empty() || api->audio->size < offsetof(SmsAudioApi, play_clip) + sizeof(void*) || !api->audio->play_clip)
 			return false;
 		return api->audio->play_clip(&c[0], (int)c.size(), 32000, volume * brutalVolume / 100.0f) != 0;
+	}
+	// the Submachine gun's: a slice of its recording (a burst of fire) each shot, as long as the time to the next
+	// one, going on through it and round again, so it sounds while the trigger is held and stops when let go
+	size_t smgAt = 0;
+	double smgLast = -1;
+	std::vector<int16_t> smgSlice;
+	bool playSmg(float every)
+	{
+		if (!clipsTried)
+			loadClips();
+		if (smgClip.empty())
+			return false;
+		if (time - smgLast > every * 2.5f)
+			smgAt = 0; // a new burst: from the start of it
+		smgLast = time;
+		const size_t n = (size_t)(32000 * (every > 0.03f ? every : 0.03f)) + 160; // (a little over, to meet the next)
+		smgSlice.resize(n);
+		for (size_t i = 0; i < n; i++) {
+			const float fade = i < 64 ? i / 64.0f : (n - i < 160 ? (n - i) / 160.0f : 1.0f);
+			smgSlice[i] = (int16_t)(smgClip[(smgAt + i) % smgClip.size()] * fade);
+		}
+		smgAt = (smgAt + n - 160) % smgClip.size();
+		return playClip(smgSlice, 1.0f);
 	}
 	// a wall defeat (an enemy thrown against a wall, defeated so): told to Brutal Mario, which bursts it
 	uint32_t wallDefeatEvent = 0;
