@@ -674,7 +674,7 @@ struct FluddWeapons : sms::Mod {
 		shots::Settings s = shots::Settings();
 		const SmsHeldFluddState seen = state();
 		const bool inView = seen.first_person && seen.held;
-		s.defeat = setting("weapons_defeat", 1) != 0;
+		s.defeat = eng.brutal || setting("weapons_defeat", 1) != 0; // (Brutal Mario: shots always defeat)
 		s.third  = setting("third_person_weapons", 1) != 0;
 		s.inView = inView;
 		const char* goopKey = w == W_RIFLE ? "rifle_goop" : w == W_SMG ? "smg_goop" : "bazooka_goop";
@@ -696,7 +696,7 @@ struct FluddWeapons : sms::Mod {
 		} else if (w == W_SMG) {
 			s.every    = (float)setting("smg_rate", 14) / 100.0f;
 			s.push     = (float)setting("smg_push", 90) / 100.0f;
-			s.toDefeat = setting("smg_defeat", 6);
+			s.toDefeat = eng.brutal ? 1 : setting("smg_defeat", 6);
 			s.water    = setting("smg_water", 16);
 			s.hitSize  = (float)setting("smg_hit", 100) / 100.0f;
 			s.dropSize = (float)setting("smg_blob", 20) / 100.0f;
@@ -1163,8 +1163,13 @@ struct FluddWeapons : sms::Mod {
 				on(gunsEvent, [this](SmsEvent&) { gunsSaid = eng.time; });
 			const uint32_t hereEvent = core().event_id("brutal-mario.here");
 			if (hereEvent)
-				on(hereEvent, [this](SmsEvent&) { brutalSaid = eng.time; });
+				on(hereEvent, [this](SmsEvent& e) {
+					brutalSaid = eng.time;
+					if (e.data && e.size >= sizeof(int))
+						eng.brutalVolume = *(const int*)e.data; // its sound volume, percent
+				});
 			eng.wallDefeatEvent = core().event_id("fludd-weapons.wall_defeat");
+			eng.defeatEvent     = core().event_id("fludd-weapons.defeat");
 		}
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
 			eng.guns   = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;

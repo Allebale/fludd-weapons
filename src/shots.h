@@ -1240,10 +1240,21 @@ struct Engine {
 			loadClips();
 		if (c.empty() || api->audio->size < offsetof(SmsAudioApi, play_clip) + sizeof(void*) || !api->audio->play_clip)
 			return false;
-		return api->audio->play_clip(&c[0], (int)c.size(), 32000, volume) != 0;
+		return api->audio->play_clip(&c[0], (int)c.size(), 32000, volume * brutalVolume / 100.0f) != 0;
 	}
 	// a wall defeat (an enemy thrown against a wall, defeated so): told to Brutal Mario, which bursts it
 	uint32_t wallDefeatEvent = 0;
+	uint32_t defeatEvent = 0; // any defeat by a weapon: told to Brutal Mario, which bursts it at once
+	int brutalVolume = 100;   // Brutal Mario's sound volume (percent), said with brutal-mario.here
+	void tellDefeat(SmsObject e)
+	{
+		if (!defeatEvent)
+			return;
+		WallDefeat wd;
+		wd.enemy = e;
+		if (api->game->object_position(e, &wd.at))
+			api->core->emit(mod, defeatEvent, &wd, sizeof wd);
+	}
 	struct WallDefeat {
 		SmsObject enemy;
 		SmsVec3 at;
@@ -2158,6 +2169,7 @@ struct Engine {
 				h->hits     = 0;
 				api->core->log(mod, SMS_LOG_INFO, "an enemy in the air popped by the bazooka");
 				pop(player, e, dx, dz);
+				tellDefeat(e);
 				api->actor->defeat(e);
 				if (s.hearts)
 					dropHeart(e);
@@ -2223,6 +2235,7 @@ struct Engine {
 			SmsVec3 at;
 			if (onDefeat && api->game->object_position(e, &at))
 				onDefeat(defeatCtx, player, weapon, V(at));
+			tellDefeat(e);
 			api->actor->defeat(e);
 			if (weapon == BAZOOKA && s.hearts && s.inView)
 				dropHeart(e);
