@@ -1269,6 +1269,26 @@ struct Engine {
 	uint32_t wallDefeatEvent = 0;
 	uint32_t defeatEvent = 0; // any defeat by a weapon: told to Brutal Mario, which bursts it at once
 	int brutalVolume = 100;   // Brutal Mario's sound volume (percent), said with brutal-mario.here
+	bool brutalCorpses = false; // and whether it takes the Submachine gun's kills as corpses (the game can hold them)
+	uint32_t hitEvent = 0, corpseEvent = 0; // each shot reaching an enemy (Brutal Mario's bullet holes); a corpse
+	struct ShotAt {
+		SmsObject enemy;
+		SmsVec3 at, way; // where it reached it (near enough: its side facing the shot), and the shot's way
+		int weapon;
+	};
+	bool shotAt(SmsObject e, float dx, float dz, int weapon, ShotAt& out)
+	{
+		SmsVec3 p;
+		if (!api->game->object_position(e, &p))
+			return false;
+		float r = 50.0f, hgt = 80.0f;
+		if (api->actor->hit_size)
+			api->actor->hit_size(e, &r, &hgt);
+		out.enemy = e, out.weapon = weapon;
+		out.at  = V(p.x - dx * r * 0.8f, p.y + hgt * (0.3f + 0.4f * random01()), p.z - dz * r * 0.8f).s();
+		out.way = V(dx, 0.0f, dz).s();
+		return true;
+	}
 	void tellDefeat(SmsObject e)
 	{
 		if (!defeatEvent)
@@ -2244,6 +2264,9 @@ struct Engine {
 		if (!fresh)
 			return;
 		h->lastShot = shot;
+		ShotAt sa;
+		if (hitEvent && brutal && shotAt(e, dx, dz, weapon, sa)) // Brutal Mario: a bullet hole there
+			api->core->emit(mod, hitEvent, &sa, sizeof sa);
 		if (!s.defeat)
 			return;
 		if (time - h->last > kHitWindow * (s.viewRange > 1.0f ? s.viewRange : 1.0f)) // longer at long range
@@ -2252,6 +2275,12 @@ struct Engine {
 		h->last = time;
 		if (h->hits < k.toDefeat)
 			api->core->log(mod, SMS_LOG_DEBUG, "an enemy hit by the %s, %d of %d", kNames[weapon], h->hits, k.toDefeat);
+		if (h->hits >= k.toDefeat && weapon == SMG && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
+			h->hits = 0; // Brutal Mario: the Submachine gun's kill a corpse it rolls about (it defeats it after)
+			api->core->log(mod, SMS_LOG_INFO, "an enemy made a corpse by the submachine gun (Brutal Mario)");
+			api->core->emit(mod, corpseEvent, &sa, sizeof sa);
+			return;
+		}
 		if (h->hits >= k.toDefeat) {
 			h->hits = 0;
 			api->core->log(mod, SMS_LOG_INFO, "an enemy defeated by the %s", kNames[weapon]);

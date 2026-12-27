@@ -1167,9 +1167,12 @@ struct FluddWeapons : sms::Mod {
 					brutalSaid = eng.time;
 					if (e.data && e.size >= sizeof(int))
 						eng.brutalVolume = *(const int*)e.data; // its sound volume, percent
+					eng.brutalCorpses = e.data && e.size >= 2 * sizeof(int) && ((const int*)e.data)[1] != 0;
 				});
 			eng.wallDefeatEvent = core().event_id("fludd-weapons.wall_defeat");
 			eng.defeatEvent     = core().event_id("fludd-weapons.defeat");
+			eng.hitEvent        = core().event_id("fludd-weapons.hit");
+			eng.corpseEvent     = core().event_id("fludd-weapons.corpse");
 		}
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
 			eng.guns   = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;
