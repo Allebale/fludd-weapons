@@ -111,6 +111,7 @@ static const FluddWeaponsGoop s_goopService = {sizeof(FluddWeaponsGoop), goopSet
 
 struct FluddWeapons : sms::Mod {
 	float bumpYaw = 0, bumpSpeed = 0; // Mario's facing and speed last tick ("no_wall_bump")
+	double gunsSaid = -1; // when Brutal Mario last said its bullets and rockets are on (brutal-mario.guns)
 	using sms::Mod::Mod;
 	~FluddWeapons() { s_goop = nullptr; }
 	// a weapon's name, black goop's as ice when it is
@@ -159,7 +160,7 @@ struct FluddWeapons : sms::Mod {
 		bool zoomed   = false; // the Rifle's zoom
 		bool zoomFromThird = false; // zoomed from third person (into first person for it)
 		bool sawFirst = false;      // ...and first person has come on for it
-		double zoomedAt  = 0;       // when the zoom came on (the scope comes in with it)
+	double zoomedAt  = 0;       // when the zoom came on (the scope comes in with it)
 		bool upWasDown = false, rightWasDown = false, leftWasDown = false;
 		bool rWas = false; // R last tick (the Portal gun fires once a press)
 		bool lHeld = false, lWas = false; // L (LT) with the Portal gun out: its orange portal
@@ -1154,7 +1155,14 @@ struct FluddWeapons : sms::Mod {
 		});
 		// with "Weapons come from nozzles": burned (fire, fire goop) gives the Fire goop, shocked
 		// (electric goop, an electric enemy) the Electric goop, for the rest of the stage
+		// Brutal Mario's "bullets and rockets" (it says so each tick while it is on): the guns fire no water
+		if (core().event_id) {
+			const uint32_t gunsEvent = core().event_id("brutal-mario.guns");
+			if (gunsEvent)
+				on(gunsEvent, [this](SmsEvent&) { gunsSaid = eng.time; });
+		}
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
+			eng.guns = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;
 			if (rocketAim.wait > 0) { // the rocket just fired, given its speed: to the middle of the screen
 				SmsPlayer m = SmsPlayer();
 				m.size      = sizeof m;

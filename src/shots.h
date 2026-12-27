@@ -537,6 +537,8 @@ struct Engine {
 		out.attack      = d.attack > 0 && d.attack < 256 ? d.attack : 1;
 		out.tag         = tag;
 		out.flags       = 0x40;
+		const bool gun  = guns && (weapon == RIFLE || weapon == SMG || weapon == BAZOOKA);
+		out.unseen      = gun ? 1 : 0; // bullets and rockets (Brutal Mario's guns): no water seen
 		out.player      = player;
 		int made        = 0;
 		for (int i = 0; i < k.drops; i++) {
@@ -548,7 +550,12 @@ struct Engine {
 		}
 		if (!made)
 			return false;
-		if (weapon == BAZOOKA && s.look == 0) { // its shot seen flying as a streak of water behind it (only to look at)
+		if (gun && weapon != BAZOOKA && st) // bullets: tracers along each drop's way, a flash at the muzzle
+			for (int i = 0; i < st->laneCount; i++)
+				startTracer(from, st->lanes[i], st->aim > 1.0f ? st->aim : (st->reachTo < 6000.0f ? st->reachTo : 6000.0f), weapon == RIFLE);
+		if (gun)
+			startFlash(from, weapon == BAZOOKA ? 2.0f : weapon == RIFLE ? 1.4f : 1.0f);
+		if (weapon == BAZOOKA && s.look == 0 && !gun) { // its shot seen flying as a streak of water behind it (only to look at)
 			SmsWaterDrop v = out;
 			v.tag          = tagOf(player, PIECES, nextShot++);
 			v.hit_radius = v.hit_height = 0.0f;
@@ -568,8 +575,9 @@ struct Engine {
 		if (weapon == BAZOOKA) {
 			pl.bazookaShot = shot;
 			pl.bazookaSeen = false;
-			if (st && s.look >= 1 && hasModels()) {
-				startBalloon(player, from, way, st->aim, s.look == 2);
+			if (st && (s.look >= 1 || gun) && hasModels()) {
+				startBalloon(player, from, way, st->aim, s.look == 2 && !gun);
+				balloons[player & 1].rocket = gun;
 				balloons[player & 1].follow = st->portal; // into a portal: with its drop
 			}
 			if (st && !st->portal && st->aim < kBazookaNow && !burstDone(shot)) { // near: at once, not as its drop lands
@@ -1167,6 +1175,7 @@ struct Engine {
 	struct Balloon {
 		bool on = false, big = false;
 		bool follow = false; // through a portal: drawn where its drop is, popped as it bursts
+		bool rocket = false; // a rocket (Brutal Mario's guns), not a balloon: no pop, the burst is its explosion
 		V from, way;
 		float aim = 0, along = 0, frames = 6;
 	};
@@ -1187,6 +1196,168 @@ struct Engine {
 	Heart heartList[8];
 	SmsCorner looks[12000];
 	int lookCount   = 0;
+
+	// ---------------------------------------------------------------- Brutal Mario's guns
+	// With Brutal Mario's "bullets and rockets" on (it says so each tick: guns), the Rifle, Submachine
+	// gun and Bazooka fire unseen drops (their hits as ever), drawn as tracers with a muzzle flash, and
+	// the Bazooka's as a rocket trailing smoke that explodes in fire and smoke.
+	bool guns = false;
+	struct Tracer {
+		V from, way;
+		float reach = 0, at = 0, life = 0; // at: how far its head has gone
+		bool rifle = false;
+	};
+	Tracer tracers[24];
+	int nextTracer = 0;
+	struct Flash {
+		V at;
+		float size = 0, life = 0;
+	};
+	Flash flashes[4];
+	int nextFlash = 0;
+	struct Puff { // rocket smoke, and an explosion's
+		V at, v;
+		float size = 0, life = 0, most = 0;
+		bool fire = false;
+	};
+	Puff puffs[96];
+	int nextPuff = 0;
+	double lastLooks = -1;
+
+	void startTracer(const V& from, const V& way, float reach, bool rifle)
+	{
+		Tracer& t = tracers[nextTracer++ % 24];
+		t.from = from, t.way = way, t.reach = reach, t.at = 0, t.life = 0.4f, t.rifle = rifle;
+	}
+	void startFlash(const V& at, float size)
+	{
+		Flash& f = flashes[nextFlash++ % 4];
+		f.at = at, f.size = size, f.life = 0.06f;
+	}
+	void puff(const V& at, const V& v, float size, float life, bool fire)
+	{
+		Puff& p = puffs[nextPuff++ % 96];
+		p.at = at, p.v = v, p.size = size, p.life = p.most = life, p.fire = fire;
+	}
+	void startFireball(const V& at, float r)
+	{
+		const float k = r > 100.0f ? (r < 800.0f ? r / 300.0f : 2.7f) : 0.35f;
+		for (int i = 0; i < 18; i++) {
+			const V d = V(random01() * 2 - 1, random01() * 1.4f - 0.2f, random01() * 2 - 1).unit();
+			puff(at + d * (30.0f * k), d * (250.0f * k * (0.4f + random01())), (60.0f + 60.0f * random01()) * k, 0.35f + 0.25f * random01(), true);
+		}
+		for (int i = 0; i < 14; i++) {
+			const V d = V(random01() * 2 - 1, random01() * 0.8f + 0.3f, random01() * 2 - 1).unit();
+			puff(at + d * (40.0f * k), d * (160.0f * k * (0.4f + random01())) + V(0, 120.0f, 0), (70.0f + 60.0f * random01()) * k, 1.4f + 0.8f * random01(), false);
+		}
+	}
+	// each tick (seconds since the last): tracers on, flashes out, puffs rising and growing
+	void gunsTick()
+	{
+		const float dt = lastLooks < 0 || time - lastLooks > 0.25 ? 1.0f / 30.0f : (float)(time - lastLooks);
+		lastLooks = time;
+		for (int i = 0; i < 24; i++) {
+			Tracer& t = tracers[i];
+			if (t.life <= 0)
+				continue;
+			t.life -= dt;
+			t.at += (t.rifle ? 40000.0f : 22000.0f) * dt;
+			if (t.at - 400.0f > t.reach)
+				t.life = 0;
+		}
+		for (int i = 0; i < 4; i++)
+			flashes[i].life -= dt;
+		for (int i = 0; i < 96; i++) {
+			Puff& p = puffs[i];
+			if (p.life <= 0)
+				continue;
+			p.life -= dt;
+			p.at = p.at + p.v * dt;
+			p.v  = p.v * (1.0f - (dt * 2.5f < 1.0f ? dt * 2.5f : 1.0f));
+			if (!p.fire)
+				p.v.y += 60.0f * dt; // smoke rises
+		}
+		for (int pl = 0; pl < 2; pl++) { // a rocket's smoke trail
+			const Balloon& b = balloons[pl];
+			if (b.on && b.rocket && random01() < 0.9f)
+				puff(b.from + b.way * (b.along - 30.0f), V(random01() - 0.5f, random01() - 0.5f, random01() - 0.5f) * 40.0f, 10.0f + 6.0f * random01(), 0.7f, false);
+		}
+	}
+	// a box turned along `fwd` (a tracer's streak, a rocket's body): `w` wide, from a to b
+	void beam(const V& a, const V& b, float w, int r, int g, int bl, int r2, int g2, int b2)
+	{
+		const V d = (b - a).unit();
+		V up      = fabsf(d.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0);
+		V s1      = V(d.y * up.z - d.z * up.y, d.z * up.x - d.x * up.z, d.x * up.y - d.y * up.x).unit() * w;
+		V s2      = V(d.y * s1.z - d.z * s1.y, d.z * s1.x - d.x * s1.z, d.x * s1.y - d.y * s1.x).unit() * w;
+		const V sides[4] = {s1, s2, s1 * -1.0f, s2 * -1.0f};
+		for (int i = 0; i < 4; i++) {
+			const V p = sides[i], q = sides[(i + 1) % 4];
+			corner(a + p, r, g, bl), corner(b + p, r2, g2, b2), corner(b + q, r2, g2, b2);
+			corner(a + p, r, g, bl), corner(b + q, r2, g2, b2), corner(a + q, r, g, bl);
+		}
+	}
+	// a ball of 8 faces (an octahedron), for puffs and flashes
+	void ball(const V& c, float r, int cr, int cg, int cb)
+	{
+		const V ax[6] = {V(r, 0, 0), V(-r, 0, 0), V(0, r, 0), V(0, -r, 0), V(0, 0, r), V(0, 0, -r)};
+		const int f[8][3] = {{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4}, {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}};
+		for (int i = 0; i < 8; i++) {
+			const int lit = f[i][0] == 2 || f[i][1] == 2 || f[i][2] == 2 ? 0 : -40; // the top lighter
+			for (int j = 0; j < 3; j++)
+				corner(c + ax[f[i][j]], cr + lit, cg + lit, cb + lit);
+		}
+	}
+	void drawRocket(const Balloon& b)
+	{
+		const V c = b.from + b.way * b.along, fwd = b.way;
+		const V tail = c - fwd * 34.0f, nose = c + fwd * 22.0f;
+		beam(tail, nose, 5.0f, 90, 100, 90, 120, 130, 120);          // the body, olive grey
+		beam(nose, nose + fwd * 12.0f, 3.0f, 200, 30, 30, 230, 60, 50); // the red nose
+		V up = fabsf(fwd.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0);
+		const V s1 = V(fwd.y * up.z - fwd.z * up.y, fwd.z * up.x - fwd.x * up.z, fwd.x * up.y - fwd.y * up.x).unit();
+		const V s2 = V(fwd.y * s1.z - fwd.z * s1.y, fwd.z * s1.x - fwd.x * s1.z, fwd.x * s1.y - fwd.y * s1.x).unit();
+		const V fins[4] = {s1, s2, s1 * -1.0f, s2 * -1.0f};
+		for (int i = 0; i < 4; i++) { // fins at the back, both sides of each
+			const V root = tail + fwd * 10.0f, tip = tail + fins[i] * 13.0f;
+			corner(tail, 70, 80, 70), corner(root, 70, 80, 70), corner(tip, 60, 70, 60);
+			corner(tail, 70, 80, 70), corner(tip, 60, 70, 60), corner(root, 70, 80, 70);
+		}
+		ball(tail - fwd * 6.0f, 7.0f + 3.0f * random01(), 255, 200, 60); // its flame
+	}
+	void drawGuns()
+	{
+		for (int i = 0; i < 24; i++) {
+			const Tracer& t = tracers[i];
+			if (t.life <= 0)
+				continue;
+			const float head = t.at < t.reach ? t.at : t.reach, back = t.at - (t.rifle ? 600.0f : 300.0f);
+			if (head <= (back > 0 ? back : 0) + 1.0f)
+				continue;
+			beam(t.from + t.way * (back > 0 ? back : 0), t.from + t.way * head, t.rifle ? 1.6f : 1.2f, 200, 120, 30, 255, 240, 170);
+			if (t.at >= t.reach && t.at - 400.0f < t.reach) // a spark where it hits
+				ball(t.from + t.way * t.reach, 6.0f, 255, 220, 120);
+		}
+		for (int i = 0; i < 4; i++) {
+			const Flash& f = flashes[i];
+			if (f.life > 0)
+				ball(f.at, (9.0f + 6.0f * random01()) * f.size, 255, 230, 120);
+		}
+		for (int i = 0; i < 96; i++) {
+			const Puff& p = puffs[i];
+			if (p.life <= 0)
+				continue;
+			const float t = 1.0f - p.life / p.most; // 0 new, 1 gone
+			if (p.fire) { // yellow, then orange, then dark red, swelling, then shrinking away
+				const float sz = p.size * (t < 0.3f ? 0.5f + t / 0.6f : 1.0f - (t - 0.3f) * 0.9f);
+				ball(p.at, sz, 255, (int)(230 - 180 * t), (int)(120 - 110 * t));
+			} else { // grey smoke, swelling and darkening, shrinking at the end
+				const float sz = p.size * (t < 0.7f ? 0.6f + t : 1.3f * (1.0f - (t - 0.7f) / 0.3f));
+				const int g = (int)(110 - 50 * t);
+				ball(p.at, sz, g, g, g);
+			}
+		}
+	}
 	int balloonTick = 0;
 
 	bool hasModels() const { return api->size >= offsetof(SmsApi, models) + sizeof(void*) && api->models; }
@@ -1264,6 +1435,8 @@ struct Engine {
 				at = b.from + b.way * end;
 			}
 			b.on = false; // there: it pops, its rubber in pieces, with a splash
+			if (b.rocket)
+				continue; // a rocket: its burst is the explosion
 			const SmsVec3 sa = at.s();
 			api->game->particle(kParticleHit, &sa);
 			for (int i = 0; i < 12; i++) {
@@ -1462,8 +1635,14 @@ struct Engine {
 		lookCount = 0;
 		balloonTick++;
 		for (int p = 0; p < 2; p++)
-			if (balloons[p].on)
-				drawBalloon(balloons[p]);
+			if (balloons[p].on) {
+				if (balloons[p].rocket)
+					drawRocket(balloons[p]);
+				else
+					drawBalloon(balloons[p]);
+			}
+		gunsTick();
+		drawGuns();
 		drawPieces();
 		for (int i = 0; i < 8; i++) {
 			const Heart& h = heartList[i];
@@ -1847,6 +2026,15 @@ struct Engine {
 	void explode(int player, const V& at, float r)
 	{
 		const SmsVec3 c = at.s();
+		if (guns) { // a rocket's explosion: fire and smoke, no water
+			startFireball(at, r);
+			api->game->particle(0xC5, &c); // EXPLOSION_JPA_MS_BOMB_BOMB, _SMOKE, _HAHEN (where the stage has them)
+			api->game->particle(0xC4, &c);
+			api->game->particle(0xC6, &c);
+			if (api->audio->size >= offsetof(SmsAudioApi, play_sound_at) + sizeof(void*))
+				api->audio->play_sound_at(kSoundExplosion, &c);
+			return;
+		}
 		api->game->particle(kParticleHit, &c);
 		for (int i = 0; i < 6; i++) {
 			const float a = (float)i * (6.2831853f / 6.0f);
