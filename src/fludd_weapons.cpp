@@ -163,6 +163,7 @@ struct FluddWeapons : sms::Mod {
 		bool sawFirst = false;      // ...and first person has come on for it
 	double zoomedAt  = 0;       // when the zoom came on (the scope comes in with it)
 		bool upWasDown = false, rightWasDown = false, leftWasDown = false;
+		bool aimWasDown = false, zoomByAim = false; // the right mouse button held: zoomed while it is
 		bool rWas = false; // R last tick (the Portal gun fires once a press)
 		bool lHeld = false, lWas = false; // L (LT) with the Portal gun out: its orange portal
 	};
@@ -360,7 +361,13 @@ struct FluddWeapons : sms::Mod {
 	bool canZoom() const
 	{
 		const SmsHeldFluddState s = state();
-		return setting("weapons", 1) && chosen() == W_RIFLE && s.first_person && s.held;
+		return setting("weapons", 1) && (chosen() == W_RIFLE || chosen() == W_SMG) && s.first_person && s.held;
+	}
+	// the right mouse button (player 1's) zooms the Rifle and the Submachine gun while it is held
+	bool aimHeld() const
+	{
+		return cur == 0 && mouseRight > 0 && api().input && api().input->key_down(mouseRight) &&
+		       (chosen() == W_RIFLE || chosen() == W_SMG) && setting("mouse_zoom", 1);
 	}
 	void toggleZoom(const SmsPad& p)
 	{
@@ -377,17 +384,33 @@ struct FluddWeapons : sms::Mod {
 			zoomed = zoomFromThird = sawFirst = false;
 		if (zoomed && !zoomFromThird && !canZoom())
 			zoomed = false;
+		// the right mouse button: zoomed while held (in, then out again as it is let go)
+		const bool aim = aimHeld();
+		const bool aimFresh = aim && !pl.aimWasDown, aimGone = !aim && pl.aimWasDown;
+		pl.aimWasDown = aim;
+		if (aimGone && pl.zoomByAim) {
+			pl.zoomByAim = false;
+			if (zoomed) {
+				zoomed = zoomFromThird = sawFirst = false;
+				info("zoom off (right mouse button let go)");
+			}
+			return;
+		}
+		if (aimFresh && zoomed)
+			return; // (already zoomed by D-pad up)
 		const bool down  = (p.held & SMS_PAD_UP) != 0;
-		const bool fresh = down && !upWasDown; // once a press
+		const bool fresh = (down && !upWasDown) || aimFresh; // once a press
 		upWasDown        = down;
 		if (!fresh)
 			return;
+		if (aimFresh)
+			pl.zoomByAim = true;
 		if (zoomFromThird) { // back to third person
 			zoomed = zoomFromThird = sawFirst = false;
 			info("rifle zoom off, back to third person");
 			return;
 		}
-		if (!fp && chosen() == W_RIFLE && thirdPersonWeapons() && weaponNow() == W_RIFLE) {
+		if (!fp && (chosen() == W_RIFLE || chosen() == W_SMG) && thirdPersonWeapons() && weaponNow() == chosen()) {
 			zoomed = zoomFromThird = true; // into first person for it
 			sawFirst = false;
 			zoomedAt = core().time();
@@ -768,7 +791,7 @@ struct FluddWeapons : sms::Mod {
 		}
 		h->pose(cur, flags, pump, hold);
 		if (HELD_HAS(h, set_zoom) && h->set_zoom)
-			h->set_zoom(P().zoomed ? (float)setting("rifle_zoom", 25) : 0.0f,
+			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 45) : setting("rifle_zoom", 25)) : 0.0f,
 			            P().zoomed ? (P().zoomFromThird ? SMS_ZOOM_FIRST_PERSON : 0) | (scopeShown() ? SMS_ZOOM_SCOPE : 0) : 0);
 	}
 
@@ -795,6 +818,7 @@ struct FluddWeapons : sms::Mod {
 				hf->player_view(pl, &vx, &vy, &vw, &vh);
 			draw().clip_push(cw * vx, ch * vy, cw * vw, ch * vh);
 			scopeIn(pl, cw * vx, ch * vy, cw * vw, ch * vh);
+			sightIn(pl, cw * vx, ch * vy, cw * vw, ch * vh);
 			draw().clip_pop();
 		}
 	}
@@ -831,6 +855,63 @@ struct FluddWeapons : sms::Mod {
 			draw().line(x - mk, y + d, x + mk, y + d, t, hair);
 		}
 		draw().circle(x, y, h * 0.003f, SMS_RGBA(230, 30, 30, a));
+	}
+
+	// The Submachine gun's red dot sight while it is zoomed: a holographic sight's frame (a squared
+	// ring, rounded on top) on its housing, the glass faintly tinted, a red dot in the middle
+	bool sightShown() const
+	{
+		const SmsHeldFluddState s = state();
+		return P().zoomed && setting("smg_sight", 1) && s.first_person && s.held && chosen() == W_SMG;
+	}
+	void sightIn(int pl, float vx, float vy, float w, float h)
+	{
+		For f(*this, pl);
+		if (!sightShown())
+			return;
+		float in = (float)((core().time() - P().zoomedAt) / 0.2);
+		in       = in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
+		if (in < 0.05f)
+			return;
+		const float x = vx + w * 0.5f, y = vy + h * 0.5f;
+		const float rise = (1.0f - in) * h * 0.4f; // (it comes up into view)
+		const uint8_t a = (uint8_t)(255.0f * in);
+		const SmsColor metal = SMS_RGBA(38, 40, 36, a), dark = SMS_RGBA(20, 21, 19, a), edge = SMS_RGBA(92, 90, 78, a);
+		const float fw = h * 0.40f, fh = h * 0.36f, t = h * 0.022f;   // the frame round the glass
+		const float fx = x - fw * 0.5f, fy = y - fh * 0.52f + rise, r = fw * 0.22f;
+		// the glass: faintly blue-green
+		const SmsColor glass = SMS_RGBA(120, 170, 160, (uint8_t)(28 * in));
+		draw().rect(fx + t, fy + r, fw - 2 * t, fh - r - t, glass); // (under the rounded corners: narrower)
+		draw().rect(fx + r * 0.7f, fy + t, fw - 1.4f * r, r - t, glass);
+		// the frame: sides and bottom straight, the top rounded at its corners
+		draw().rect(fx, fy + r, t, fh - r, metal);
+		draw().rect(fx + fw - t, fy + r, t, fh - r, metal);
+		draw().rect(fx + r, fy, fw - 2 * r, t, metal);
+		for (int i = 0; i < 10; i++) { // the rounded top corners
+			const float a0 = 3.14159f * (1.0f + 0.05f * i), a1 = 3.14159f * (1.0f + 0.05f * (i + 1));
+			const float cx0 = fx + r, cy = fy + r, cx1 = fx + fw - r;
+			draw().line(cx0 + cosf(a0) * (r - t * 0.5f), cy + sinf(a0) * (r - t * 0.5f), cx0 + cosf(a1) * (r - t * 0.5f),
+			            cy + sinf(a1) * (r - t * 0.5f), t, metal);
+			draw().line(cx1 - cosf(a0) * (r - t * 0.5f), cy + sinf(a0) * (r - t * 0.5f), cx1 - cosf(a1) * (r - t * 0.5f),
+			            cy + sinf(a1) * (r - t * 0.5f), t, metal);
+		}
+		draw().line(fx + r, fy + t * 0.3f, fx + fw - r, fy + t * 0.3f, t * 0.25f, edge); // light along its top
+		draw().rect(fx - t * 0.3f, fy + fh - t, fw + t * 0.6f, t * 1.4f, dark);        // its bottom bar
+		for (int i = 0; i < 9; i++)                                                      // teeth along it
+			draw().rect(fx + t + (fw - 2 * t) * i / 9.0f, fy + fh - t * 1.6f, t * 0.45f, t * 0.6f, dark);
+		// the housing under it, down to the bottom of the view: wider below, a block with a dial
+		const float hy = fy + fh + t * 0.4f, bottom = vy + h + 2;
+		draw().triangle(x - fw * 0.46f, hy, x + fw * 0.46f, hy, x + fw * 0.62f, bottom, metal);
+		draw().triangle(x - fw * 0.46f, hy, x + fw * 0.62f, bottom, x - fw * 0.62f, bottom, metal);
+		draw().rect(x - fw * 0.30f, hy, fw * 0.60f, h * 0.075f, dark);
+		draw().circle(x, hy + h * 0.035f, h * 0.012f, SMS_RGBA(150, 120, 60, a)); // the brightness knob
+		draw().line(x - fw * 0.20f, hy + h * 0.11f, x + fw * 0.20f, hy + h * 0.11f, h * 0.004f, edge);
+		draw().circle_outline(x + fw * 0.12f, hy + h * 0.11f, h * 0.012f, h * 0.003f, edge);
+		draw().line(x - fw * 0.46f, hy, x - fw * 0.62f, bottom, h * 0.004f, edge); // its edges
+		draw().line(x + fw * 0.46f, hy, x + fw * 0.62f, bottom, h * 0.004f, edge);
+		// the red dot: a soft glow and a bright middle
+		draw().circle(x, y, h * 0.007f, SMS_RGBA(255, 40, 40, (uint8_t)(70 * in)));
+		draw().circle(x, y, h * 0.0035f, SMS_RGBA(255, 70, 60, a));
 	}
 
 	int load() override
@@ -874,6 +955,9 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rifle_water", "Rifle water per shot", 16, 0, 200, 2);
 		preset.optionNumber("rifle_zoom", "Rifle zoom, D-pad up (field of view)", 25, 5, 60, 5);
 		preset.optionBool("rifle_scope", "Rifle sniper scope while zoomed", true);
+		preset.optionBool("mouse_zoom", "Right mouse button held zooms the Rifle and the Submachine gun", true);
+		preset.optionNumber("smg_zoom", "Submachine gun zoom (field of view)", 45, 10, 70, 5);
+		preset.optionBool("smg_sight", "Submachine gun red dot sight while zoomed", true);
 		preset.optionNumber("rifle_hit", "Rifle hit size (percent, how near it must pass an enemy)", 100, 20, 500, 10);
 		preset.optionNumber("rifle_blob", "Rifle blob size in first person (percent)", 80, 20, 400, 10);
 		preset.optionNumber("rifle_blob_scope", "Rifle blob size while zoomed (percent)", 20, 20, 400, 10);
@@ -1417,8 +1501,10 @@ struct FluddWeapons : sms::Mod {
 		// each view as the game draws it, before its HUD: that player's scope there (under the HUD)
 		on<SmsEvDrawUnder>(SMS_EV_DRAW_UNDER_HUD, [this](SmsEvDrawUnder& d) {
 			underAt = core().time();
-			if (d.player >= 0 && d.player < players())
+			if (d.player >= 0 && d.player < players()) {
 				scopeIn(d.player, 0.0f, 0.0f, d.canvas_w, d.canvas_h);
+				sightIn(d.player, 0.0f, 0.0f, d.canvas_w, d.canvas_h);
+			}
 		});
 		on<SmsEvDraw>(SMS_EV_DRAW, [this](SmsEvDraw& d) {
 			if (d.mode != SMS_MODE_STAGE)
@@ -1530,6 +1616,9 @@ struct FluddWeapons : sms::Mod {
 			if (mouseRight > 0 && api().input->key_down(mouseRight))
 				s.buttons &= (uint16_t)~SMS_PAD_B;
 		}
+		// the right mouse button zooming the Rifle or the Submachine gun: not a dive (B) as well
+		if (aimHeld())
+			s.buttons &= (uint16_t)~SMS_PAD_B;
 		{
 			rHeld           = (s.buttons & SMS_PAD_R) || s.trigger_r >= 60;
 			if (onCoaster && s.trigger_r >= 60)

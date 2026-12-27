@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Zoom with the right mouse button:** holding it zooms the Rifle (as D-pad up does, sniper scope and all) and now the Submachine gun too, which zooms less and shows a red dot sight while zoomed. Let go and the zoom ends. While it zooms, the right click doesn't dive. New settings: Right mouse button held zooms the Rifle and the Submachine gun (On), Submachine gun zoom (45), Submachine gun red dot sight while zoomed (On). D-pad up zooms the Submachine gun too.
 - **With Brutal Mario loaded:** a Submachine gun kill becomes a corpse Brutal Mario rolls about (on a game that can hold one still), every shot that reaches an enemy leaves a bullet hole, and characters can be shot (Brutal Mario kills them and makes them ghosts).
 - **With Brutal Mario loaded:** a Rifle or Bazooka shot (two from the Submachine gun) defeats an enemy, and it bursts at once (Brutal Mario is told), the Rifle and Submachine gun play gunshot sounds and the Bazooka's burst a rocket explosion (Allebale's recordings, at Brutal Mario's sound volume), and an enemy thrown against a wall and defeated there bursts into gore.
 - **Bullets and rockets with Brutal Mario** (its setting FLUDD Weapons fire bullets and rockets, not water): the Rifle and Submachine gun fire bullets, seen as tracers with a muzzle flash and a spark where they hit, and the Bazooka fires a rocket trailing smoke that explodes in fire and smoke. They hit as before and still use FLUDD's water. Goop weapons and the Portal gun are unchanged.
