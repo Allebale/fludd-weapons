@@ -5,6 +5,8 @@
 #pragma once
 #include "sms_mod.h"
 
+#include <cmath>
+#include <cstdlib>
 #include <vector>
 
 namespace wmodels {
@@ -48,6 +50,31 @@ inline SmsMesh make(const SmsModelApi* m, SmsMod* mod, const Source& s)
 		c[i].r = s.col[i * 4], c[i].g = s.col[i * 4 + 1], c[i].b = s.col[i * 4 + 2], c[i].a = s.col[i * 4 + 3];
 	}
 	return m->create(mod, c.data(), s.corners);
+}
+
+// the held Submachine gun without its carrying handle (the grey bar on two legs along its top: the red dot
+// sight sits there in its place)
+inline SmsMesh makeSmgNoHandle(const SmsModelApi* m, SmsMod* mod)
+{
+	const Source& s = kHeld[2];
+	std::vector<SmsCorner> c;
+	for (int t = 0; t + 2 < s.corners; t += 3) {
+		bool handle = std::abs((int)s.col[t * 4] - (int)s.col[t * 4 + 2]) < 20; // grey
+		for (int k = 0; k < 3 && handle; k++) {
+			const float* p = s.pos + (t + k) * 3;
+			handle = std::fabs(p[0]) <= 0.036f && std::fabs(p[1]) <= 0.31f && p[2] >= 0.14f;
+		}
+		if (handle)
+			continue;
+		for (int k = 0; k < 3; k++) {
+			const int i = t + k;
+			SmsCorner q;
+			q.x = s.pos[i * 3], q.y = s.pos[i * 3 + 1], q.z = s.pos[i * 3 + 2];
+			q.r = s.col[i * 4], q.g = s.col[i * 4 + 1], q.b = s.col[i * 4 + 2], q.a = s.col[i * 4 + 3];
+			c.push_back(q);
+		}
+	}
+	return m->create(mod, c.data(), (int)c.size());
 }
 
 } // namespace wmodels

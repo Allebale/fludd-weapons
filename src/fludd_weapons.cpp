@@ -123,7 +123,7 @@ struct FluddWeapons : sms::Mod {
 	shots::Engine eng; // the shots, hits and bursts (the mod API's water drops and actors)
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
-	SmsMesh sightMesh = 0; // the Submachine gun's red dot sight (sight.h)
+	SmsMesh sightMesh = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
 	// each view as it was last drawn (SMS_EV_DRAW_SCENE): where from, and its right, up and ahead
 	struct View {
 		bool known = false;
@@ -591,6 +591,7 @@ struct FluddWeapons : sms::Mod {
 			}
 			const std::vector<SmsCorner> sc = sight::make();
 			sightMesh = a.models->create(handle(), sc.data(), (int)sc.size());
+			smgNoHandle = wmodels::makeSmgNoHandle(a.models, handle());
 		}
 		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : -1;
 		if (which < 0)
@@ -613,11 +614,12 @@ struct FluddWeapons : sms::Mod {
 				const float k = wmodels::kHeldScale[which];
 				const float place[3][4] = {{k, 0, 0, 0}, {0, k, 0, wmodels::kHeldAhead[which] - wmodels::kHeldMuzzle[which] * k}, {0, 0, k, 0}};
 				const bool sighted = which == 2 && P().zoomed && setting("smg_sight", 1) && sightMesh;
+				const bool withSight = which == 2 && setting("smg_sight", 1) && sightMesh && smgNoHandle;
 				if (!(sighted && sightUp(pl))) // zoomed through the sight: the gun out of sight, the sight in the middle
-					a.models->draw(held[which], SMS_FRAME_HELD, pl, place);
+					a.models->draw(withSight ? smgNoHandle : held[which], SMS_FRAME_HELD, pl, place);
 				if (which == 2 && setting("smg_sight", 1) && sightMesh && !sighted) { // the sight on the gun's top
 					float on[3][4];
-					const float my = -0.02f, mz = 0.315f; // on its carrying rail, a little behind its middle
+					const float my = -0.02f, mz = 0.16f; // on its top, where its handle was
 					for (int r = 0; r < 3; r++) {
 						for (int c2 = 0; c2 < 3; c2++)
 							on[r][c2] = place[r][c2];
