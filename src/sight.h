@@ -162,7 +162,9 @@ inline std::vector<P3> frameLoop(float halfW, float zBottom, float zTop, float r
 	return l;
 }
 
-inline std::vector<SmsCorner> make()
+// `reticle`: the First Person mod's crosshair (a ring of dashes round a dot) in the glass, for the
+// sight on the gun; looking through it (zoomed) the mod's own on the screen is that, so none
+inline std::vector<SmsCorner> make(bool reticle)
 {
 	Builder b;
 	// the foot: a clamp along the gun's top, its sides grooved, its screw on the right
@@ -195,9 +197,26 @@ inline std::vector<SmsCorner> make()
 	// a thin lighter lip inside the frame, at its front
 	const std::vector<P3> lip = frameLoop(halfW - t - 0.004f, zB + t + 0.004f, zT - t - 0.004f, rad - t - 0.004f, 8);
 	b.ring(in, lip, 0.09f, 0.098f, Col{120, 156, 212}, Col{120, 156, 212});
-	// the dot, in the middle of the glass, glowing (unlit), a soft ring round it
-	b.discY(0.0f, kDotY, kDotZ, 0.0045f, 12, Col{255, 60, 50});
-	b.discY(0.0f, kDotY + 0.0005f, kDotZ, 0.008f, 12, Col{150, 30, 30});
+	if (reticle) { // the crosshair: grey dashes in a ring, dark edged, a dot in the middle
+		const Col dash = {205, 205, 205}, edgeC = {40, 40, 40};
+		const float rr = 0.024f;
+		for (int i = 0; i < 12; i++) {
+			const float a = 6.2831853f * i / 12, ca = std::cos(a), sa = std::sin(a);
+			const float tx = -sa, tz = ca, l = 0.0045f, w = 0.0016f; // along the ring, and across it
+			for (int pass = 0; pass < 2; pass++) { // its dark edge behind, then the grey
+				const float e = pass ? 0.0f : 0.0012f, y = kDotY + (pass ? -0.0004f : 0.0f);
+				const Col cc = pass ? dash : edgeC;
+				const float cx = ca * rr, cz = kDotZ + sa * rr;
+				b.mid = p3(cx, y + 1.0f, cz), b.inward = false;
+				b.quad(p3(cx - tx * (l + e) - ca * (w + e), y, cz - tz * (l + e) - sa * (w + e)),
+				       p3(cx + tx * (l + e) - ca * (w + e), y, cz + tz * (l + e) - sa * (w + e)),
+				       p3(cx + tx * (l + e) + ca * (w + e), y, cz + tz * (l + e) + sa * (w + e)),
+				       p3(cx - tx * (l + e) + ca * (w + e), y, cz - tz * (l + e) + sa * (w + e)), cc, false);
+			}
+		}
+		b.discY(0.0f, kDotY, kDotZ, 0.0042f, 12, edgeC);
+		b.discY(0.0f, kDotY - 0.0004f, kDotZ, 0.0028f, 12, dash);
+	}
 	return b.c;
 }
 

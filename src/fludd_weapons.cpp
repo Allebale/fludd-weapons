@@ -123,7 +123,7 @@ struct FluddWeapons : sms::Mod {
 	shots::Engine eng; // the shots, hits and bursts (the mod API's water drops and actors)
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
-	SmsMesh sightMesh = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
+	SmsMesh sightMesh = 0, sightBare = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
 	// each view as it was last drawn (SMS_EV_DRAW_SCENE): where from, and its right, up and ahead
 	struct View {
 		bool known = false;
@@ -535,6 +535,7 @@ struct FluddWeapons : sms::Mod {
 	// Zoomed with the Submachine gun: its sight held up in the middle of the view, the dot on the view's
 	// middle, coming up into it as the zoom comes on. Drawn in the held frame (it moves with the view at
 	// once), put where the last drawn view had its middle. The tracers then start under it.
+	static constexpr float kSightOnY = -0.02f, kSightOnZ = 0.16f; // where the sight sits on the gun (its units)
 	bool sightUp(int pl)
 	{
 		const SmsApi& a = api();
@@ -545,7 +546,7 @@ struct FluddWeapons : sms::Mod {
 		float in = (float)((core().time() - P().zoomedAt) / 0.18);
 		in       = in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
 		const float ease = in * in * (3.0f - 2.0f * in);
-		const float d = 34.0f, k = 66.0f; // how far ahead the frame is, and the sight's size (its units to the game's)
+		const float d = 48.0f, k = 40.0f; // how far ahead the frame is, and the gun's size (its units to the game's): all of it in view
 		const float drop = (1.0f - ease) * 30.0f; // (below, rising)
 		float O[3], D[3][3];
 		for (int r = 0; r < 3; r++) {
@@ -568,12 +569,23 @@ struct FluddWeapons : sms::Mod {
 				place[r][c] = inv[r][0] * D[0][c] + inv[r][1] * D[1][c] + inv[r][2] * D[2][c];
 			place[r][3] = inv[r][0] * rel[0] + inv[r][1] * rel[1] + inv[r][2] * rel[2];
 		}
-		a.models->draw(sightMesh, SMS_FRAME_HELD, pl, place);
-		// the tracers from just under the sight's frame, on the view's middle line
+		// the whole gun under it (the sight on its top, kSightOnY/Z of the gun's own), and the sight (no
+		// crosshair: the First Person mod's is on the screen's middle, where its glass is)
+		float gun[3][4];
+		for (int r = 0; r < 3; r++) {
+			for (int c = 0; c < 3; c++)
+				gun[r][c] = place[r][c];
+			gun[r][3] = place[r][3] - (place[r][1] * kSightOnY + place[r][2] * kSightOnZ);
+		}
+		if (smgNoHandle)
+			a.models->draw(smgNoHandle, SMS_FRAME_HELD, pl, gun);
+		a.models->draw(sightBare ? sightBare : sightMesh, SMS_FRAME_HELD, pl, place);
+		// the tracers and the flash from its muzzle as it is seen here
 		shots::Engine::Player& ep = eng.players[pl & 1];
 		ep.sightAim = true;
+		const float my = wmodels::kHeldMuzzle[2] - kSightOnY, mz = 0.04f - kSightOnZ; // the muzzle from the sight's foot
 		for (int r = 0; r < 3; r++)
-			(&ep.sightFrom.x)[r] = v.eye[r] + v.ahead[r] * (d + 6.0f) - v.up[r] * (k * (sight::kDotZ - 0.06f));
+			(&ep.sightFrom.x)[r] = O[r] + D[r][1] * my + D[r][2] * mz;
 		return true;
 	}
 
@@ -589,8 +601,9 @@ struct FluddWeapons : sms::Mod {
 				pack[i]    = wmodels::make(a.models, handle(), wmodels::kPack[i]);
 				packGun[i] = wmodels::make(a.models, handle(), wmodels::kPackGun[i]);
 			}
-			const std::vector<SmsCorner> sc = sight::make();
+			const std::vector<SmsCorner> sc = sight::make(true), sz = sight::make(false);
 			sightMesh = a.models->create(handle(), sc.data(), (int)sc.size());
+			sightBare = a.models->create(handle(), sz.data(), (int)sz.size());
 			smgNoHandle = wmodels::makeSmgNoHandle(a.models, handle());
 		}
 		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : -1;
@@ -619,7 +632,7 @@ struct FluddWeapons : sms::Mod {
 					a.models->draw(withSight ? smgNoHandle : held[which], SMS_FRAME_HELD, pl, place);
 				if (which == 2 && setting("smg_sight", 1) && sightMesh && !sighted) { // the sight on the gun's top
 					float on[3][4];
-					const float my = -0.02f, mz = 0.16f; // on its top, where its handle was
+					const float my = kSightOnY, mz = kSightOnZ; // on its top, where its handle was
 					for (int r = 0; r < 3; r++) {
 						for (int c2 = 0; c2 < 3; c2++)
 							on[r][c2] = place[r][c2];

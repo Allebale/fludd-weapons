@@ -193,8 +193,8 @@ struct Engine {
 		int told = -1;             // the weapon last logged as fired
 		double shotAt = -10;       // its last shot (the pack's gun kicks back)
 		int shotWeapon = 0;
-		bool sightAim = false;     // looking through a sight (zoomed): the tracers start under the view's middle
-		V sightFrom;               // there (the world), no muzzle flash
+		bool sightAim = false;     // looking through a sight (zoomed): the gun held up in the view's middle
+		V sightFrom;               // its muzzle there (the world): the tracers and the flash start there
 	};
 	Player players[2];
 	uint32_t bursts[kMostBursts] = {}; // the shots that burst (once each)
@@ -557,7 +557,7 @@ struct Engine {
 			for (int i = 0; i < st->laneCount; i++) {
 				const float far = st->aim > 1.0f ? st->aim : (st->reachTo < 6000.0f ? st->reachTo : 6000.0f);
 				if (sighted) { // through the sight: from under the view's middle to where the shot goes
-					const V end = from + st->lanes[i] * far, sf = players[player & 1].sightFrom;
+					const V end = from + st->lanes[i] * far, sf = players[player & 1].sightFrom; // (its muzzle as seen)
 					const V w = end - sf;
 					const float l = w.len();
 					if (l > 1.0f)
@@ -565,8 +565,8 @@ struct Engine {
 				} else
 					startTracer(from, st->lanes[i], far, weapon == RIFLE);
 			}
-		if (gun && !sighted)
-			startFlash(from, weapon == BAZOOKA ? 2.0f : weapon == RIFLE ? 1.4f : 1.0f);
+		if (gun)
+			startFlash(sighted ? players[player & 1].sightFrom : from, weapon == BAZOOKA ? 2.0f : weapon == RIFLE ? 1.4f : 1.0f);
 		if (weapon == BAZOOKA && s.look == 0 && !gun) { // its shot seen flying as a streak of water behind it (only to look at)
 			SmsWaterDrop v = out;
 			v.tag          = tagOf(player, PIECES, nextShot++);
