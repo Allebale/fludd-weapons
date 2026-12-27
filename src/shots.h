@@ -1198,9 +1198,11 @@ struct Engine {
 	int lookCount   = 0;
 
 	// ---------------------------------------------------------------- Brutal Mario's guns
-	// With Brutal Mario's "bullets and rockets" on (it says so each tick: guns), the Rifle, Submachine
-	// gun and Bazooka fire unseen drops (their hits as ever), drawn as tracers with a muzzle flash, and
-	// the Bazooka's as a rocket trailing smoke that explodes in fire and smoke.
+	// With Brutal Mario's "bullets and rockets" on (it says so each tick: guns), the Rifle, Submachine gun and
+	// Bazooka fire unseen drops (their hits as ever), seen as glowing tracers with a muzzle flash and sparks
+	// where they hit, and the Bazooka's as a rocket trailing smoke that explodes in a fireball, sparks and
+	// rising smoke. All of it soft pictures turned to the view (drawn in each view: SMS_EV_DRAW_SCENE), fire
+	// and light added to what is behind, smoke laid over it; the rocket's body a model.
 	bool guns = false;
 	struct Tracer {
 		V from, way;
@@ -1211,18 +1213,22 @@ struct Engine {
 	int nextTracer = 0;
 	struct Flash {
 		V at;
-		float size = 0, life = 0;
+		float size = 0, life = 0, most = 0, turn = 0;
 	};
-	Flash flashes[4];
+	Flash flashes[8];
 	int nextFlash = 0;
-	struct Puff { // rocket smoke, and an explosion's
+	enum { PUFF_SMOKE, PUFF_FIRE, PUFF_SPARK };
+	struct Puff { // smoke, fire, sparks
 		V at, v;
-		float size = 0, life = 0, most = 0;
-		bool fire = false;
+		float size = 0, life = 0, most = 0, turn = 0, spin = 0, grow = 1;
+		int kind = PUFF_SMOKE;
+		float shade = 1; // smoke: how dark (1 light grey, 0 black)
 	};
-	Puff puffs[96];
+	Puff puffs[160];
 	int nextPuff = 0;
 	double lastLooks = -1;
+	SmsTexture texSmoke = 0, texFire = 0, texGlow = 0, texStar = 0;
+	bool texTried = false;
 
 	void startTracer(const V& from, const V& way, float reach, bool rifle)
 	{
@@ -1231,27 +1237,38 @@ struct Engine {
 	}
 	void startFlash(const V& at, float size)
 	{
-		Flash& f = flashes[nextFlash++ % 4];
-		f.at = at, f.size = size, f.life = 0.06f;
+		Flash& f = flashes[nextFlash++ % 8];
+		f.at = at, f.size = size, f.life = f.most = 0.07f, f.turn = random01() * 6.2831853f;
 	}
-	void puff(const V& at, const V& v, float size, float life, bool fire)
+	Puff& puff(int kind, const V& at, const V& v, float size, float life)
 	{
-		Puff& p = puffs[nextPuff++ % 96];
-		p.at = at, p.v = v, p.size = size, p.life = p.most = life, p.fire = fire;
+		Puff& p = puffs[nextPuff++ % 160];
+		p        = Puff();
+		p.kind = kind, p.at = at, p.v = v, p.size = size, p.life = p.most = life;
+		p.turn = random01() * 6.2831853f, p.spin = (random01() - 0.5f) * 1.5f;
+		return p;
 	}
 	void startFireball(const V& at, float r)
 	{
 		const float k = r > 100.0f ? (r < 800.0f ? r / 300.0f : 2.7f) : 0.35f;
-		for (int i = 0; i < 18; i++) {
-			const V d = V(random01() * 2 - 1, random01() * 1.4f - 0.2f, random01() * 2 - 1).unit();
-			puff(at + d * (30.0f * k), d * (250.0f * k * (0.4f + random01())), (60.0f + 60.0f * random01()) * k, 0.35f + 0.25f * random01(), true);
+		Flash& f = flashes[nextFlash++ % 8]; // the flash: big and white, gone at once
+		f.at = at, f.size = 9.0f * k, f.life = f.most = 0.12f, f.turn = random01() * 6.28f;
+		for (int i = 0; i < 16; i++) { // the fireball: billows thrown out, swelling, burning out
+			const V d = V(random01() * 2 - 1, random01() * 1.3f - 0.1f, random01() * 2 - 1).unit();
+			Puff& p = puff(PUFF_FIRE, at + d * (25.0f * k * random01()), d * (380.0f * k * (0.3f + random01())), (55.0f + 50.0f * random01()) * k, 0.45f + 0.35f * random01());
+			p.grow = 2.2f;
 		}
-		for (int i = 0; i < 14; i++) {
-			const V d = V(random01() * 2 - 1, random01() * 0.8f + 0.3f, random01() * 2 - 1).unit();
-			puff(at + d * (40.0f * k), d * (160.0f * k * (0.4f + random01())) + V(0, 120.0f, 0), (70.0f + 60.0f * random01()) * k, 1.4f + 0.8f * random01(), false);
+		for (int i = 0; i < 22; i++) { // sparks and burning bits, flying out and falling
+			const V d = V(random01() * 2 - 1, random01() * 1.2f + 0.1f, random01() * 2 - 1).unit();
+			puff(PUFF_SPARK, at, d * (900.0f + 1100.0f * random01()) * (0.6f + 0.4f * k), 3.0f + 3.0f * random01(), 0.5f + 0.6f * random01());
+		}
+		for (int i = 0; i < 20; i++) { // smoke: dark in the middle, rising and spreading, lighter as it thins
+			const V d = V(random01() * 2 - 1, random01() * 0.7f + 0.2f, random01() * 2 - 1).unit();
+			Puff& p = puff(PUFF_SMOKE, at + d * (40.0f * k), d * (200.0f * k * (0.3f + random01())) + V(0, 90.0f * k, 0), (70.0f + 50.0f * random01()) * k, 2.2f + 1.6f * random01());
+			p.grow = 2.4f, p.shade = 0.15f + 0.3f * random01();
 		}
 	}
-	// each tick (seconds since the last): tracers on, flashes out, puffs rising and growing
+	// each tick (seconds since the last): tracers on, puffs moving (smoke rising, sparks falling)
 	void gunsTick()
 	{
 		const float dt = lastLooks < 0 || time - lastLooks > 0.25 ? 1.0f / 30.0f : (float)(time - lastLooks);
@@ -1261,101 +1278,249 @@ struct Engine {
 			if (t.life <= 0)
 				continue;
 			t.life -= dt;
+			const float was = t.at;
 			t.at += (t.rifle ? 40000.0f : 22000.0f) * dt;
-			if (t.at - 400.0f > t.reach)
+			if (was < t.reach && t.at >= t.reach) // there: sparks and a puff of dust where it hits
+				for (int k = 0; k < 6; k++) {
+					const V d = (t.way * -0.8f + V(random01() * 2 - 1, random01() * 1.5f, random01() * 2 - 1) * 0.7f).unit();
+					puff(PUFF_SPARK, t.from + t.way * t.reach, d * (500.0f + 700.0f * random01()), 1.5f + 1.5f * random01(), 0.15f + 0.2f * random01());
+				}
+			if (was < t.reach && t.at >= t.reach) {
+				Puff& p = puff(PUFF_SMOKE, t.from + t.way * (t.reach - 8.0f), t.way * -60.0f + V(0, 30, 0), 14.0f, 0.7f);
+				p.grow = 2.5f, p.shade = 0.75f;
+			}
+			if (t.at - 600.0f > t.reach)
 				t.life = 0;
 		}
-		for (int i = 0; i < 4; i++)
+		for (int i = 0; i < 8; i++)
 			flashes[i].life -= dt;
-		for (int i = 0; i < 96; i++) {
+		for (int i = 0; i < 160; i++) {
 			Puff& p = puffs[i];
 			if (p.life <= 0)
 				continue;
 			p.life -= dt;
 			p.at = p.at + p.v * dt;
-			p.v  = p.v * (1.0f - (dt * 2.5f < 1.0f ? dt * 2.5f : 1.0f));
-			if (!p.fire)
-				p.v.y += 60.0f * dt; // smoke rises
+			p.turn += p.spin * dt;
+			if (p.kind == PUFF_SPARK)
+				p.v.y -= 1800.0f * dt; // falling
+			else {
+				const float drag = dt * (p.kind == PUFF_FIRE ? 4.0f : 1.8f);
+				p.v = p.v * (1.0f - (drag < 1.0f ? drag : 1.0f));
+				p.v.y += (p.kind == PUFF_SMOKE ? 70.0f : 120.0f) * dt; // hot air rising
+			}
 		}
-		for (int pl = 0; pl < 2; pl++) { // a rocket's smoke trail
+		for (int pl = 0; pl < 2; pl++) { // a rocket's smoke trail, and its flame
 			const Balloon& b = balloons[pl];
-			if (b.on && b.rocket && random01() < 0.9f)
-				puff(b.from + b.way * (b.along - 30.0f), V(random01() - 0.5f, random01() - 0.5f, random01() - 0.5f) * 40.0f, 10.0f + 6.0f * random01(), 0.7f, false);
+			if (!b.on || !b.rocket)
+				continue;
+			const V tail = b.from + b.way * (b.along - 36.0f);
+			Puff& p = puff(PUFF_SMOKE, tail, V(random01() - 0.5f, random01() - 0.5f + 0.3f, random01() - 0.5f) * 50.0f, 9.0f + 5.0f * random01(), 1.1f + 0.5f * random01());
+			p.grow = 3.0f, p.shade = 0.8f;
+			Puff& f = puff(PUFF_FIRE, tail - b.way * 6.0f, b.way * -150.0f, 9.0f, 0.06f);
+			f.grow = 1.0f;
 		}
 	}
-	// a box turned along `fwd` (a tracer's streak, a rocket's body): `w` wide, from a to b
-	void beam(const V& a, const V& b, float w, int r, int g, int bl, int r2, int g2, int b2)
+
+	// the pictures, made once: soft, ragged-edged smoke; a fireball's billow (bright in the middle); a glow
+	// (round, its middle white-hot); a muzzle flash's star
+	static float noise2(float x, float y, int seed)
 	{
-		const V d = (b - a).unit();
-		V up      = fabsf(d.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0);
-		V s1      = V(d.y * up.z - d.z * up.y, d.z * up.x - d.x * up.z, d.x * up.y - d.y * up.x).unit() * w;
-		V s2      = V(d.y * s1.z - d.z * s1.y, d.z * s1.x - d.x * s1.z, d.x * s1.y - d.y * s1.x).unit() * w;
-		const V sides[4] = {s1, s2, s1 * -1.0f, s2 * -1.0f};
-		for (int i = 0; i < 4; i++) {
-			const V p = sides[i], q = sides[(i + 1) % 4];
-			corner(a + p, r, g, bl), corner(b + p, r2, g2, b2), corner(b + q, r2, g2, b2);
-			corner(a + p, r, g, bl), corner(b + q, r2, g2, b2), corner(a + q, r, g, bl);
+		auto h = [seed](int i, int j) {
+			uint32_t n = (uint32_t)i * 374761393u + (uint32_t)j * 668265263u + (uint32_t)seed * 982451653u;
+			n = (n ^ (n >> 13)) * 1274126177u;
+			return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0f;
+		};
+		const int i = (int)floorf(x), j = (int)floorf(y);
+		const float fx = x - i, fy = y - j, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+		const float a = h(i, j), b = h(i + 1, j), c = h(i, j + 1), d = h(i + 1, j + 1);
+		return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+	}
+	static float fbm(float x, float y, int seed)
+	{
+		float s = 0, a = 0.5f;
+		for (int o = 0; o < 5; o++, x *= 2.03f, y *= 2.03f, a *= 0.5f)
+			s += a * noise2(x, y, seed + o * 17);
+		return s;
+	}
+	void makeGunTextures()
+	{
+		texTried = true;
+		if (!hasModels() || api->models->size < offsetof(SmsModelApi, draw_textured) + sizeof(void*) || !api->models->texture_create)
+			return;
+		const int n = 64;
+		static uint8_t px[64 * 64 * 4];
+		for (int k = 0; k < 4; k++) {
+			for (int y = 0; y < n; y++)
+				for (int x = 0; x < n; x++) {
+					const float u = (x + 0.5f) / n * 2 - 1, w = (y + 0.5f) / n * 2 - 1, d = sqrtf(u * u + w * w);
+					const float f = fbm(u * 2.5f + 7, w * 2.5f + 3, k * 101 + 5);
+					float rgb = 1, a = 0;
+					if (k == 0) { // smoke: a soft ball with a ragged, cloudy edge; lighter on top
+						const float edge = 0.55f + 0.45f * f;
+						a   = d < edge ? (1 - d / edge) : 0;
+						a   = a * a * (3 - 2 * a) * (0.55f + 0.45f * fbm(u * 5, w * 5, 33));
+						rgb = 0.75f + 0.25f * (1 - w) * 0.5f + 0.15f * (f - 0.5f);
+					} else if (k == 1) { // fire: bright in the middle, billowing out
+						const float edge = 0.6f + 0.4f * f;
+						const float t = d < edge ? 1 - d / edge : 0;
+						a   = t * t * (0.6f + 0.6f * fbm(u * 4 + 9, w * 4, 77));
+						rgb = 0.6f + 0.4f * t;
+					} else if (k == 2) { // a glow
+						const float t = d < 1 ? 1 - d : 0;
+						a   = t * t * t + (d < 0.25f ? (0.25f - d) * 2 : 0);
+						rgb = 1;
+					} else { // a muzzle flash: a hot middle and spikes out
+						const float ang = atan2f(w, u);
+						const float spike = powf(fabsf(cosf(ang * 3.0f)), 8.0f) * 0.7f + powf(fabsf(cosf(ang * 4.0f + 0.4f)), 12.0f) * 0.4f;
+						const float t = d < 1 ? 1 - d : 0;
+						a   = t * t * (0.5f + spike * 2.0f) + (d < 0.3f ? (0.3f - d) * 3 : 0);
+						rgb = 1;
+					}
+					a = a < 0 ? 0 : a > 1 ? 1 : a;
+					rgb = rgb < 0 ? 0 : rgb > 1 ? 1 : rgb;
+					uint8_t* o = &px[(y * n + x) * 4];
+					o[0] = o[1] = o[2] = (uint8_t)(255 * rgb);
+					o[3] = (uint8_t)(255 * a);
+				}
+			const SmsTexture t = api->models->texture_create(mod, px, n, n);
+			(k == 0 ? texSmoke : k == 1 ? texFire : k == 2 ? texGlow : texStar) = t;
 		}
 	}
-	// a ball of 8 faces (an octahedron), for puffs and flashes
-	void ball(const V& c, float r, int cr, int cg, int cb)
+
+	static void texCorner(std::vector<SmsTexCorner>& out, const V& p, float u, float w, int r, int g, int b, int a)
 	{
-		const V ax[6] = {V(r, 0, 0), V(-r, 0, 0), V(0, r, 0), V(0, -r, 0), V(0, 0, r), V(0, 0, -r)};
-		const int f[8][3] = {{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4}, {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}};
-		for (int i = 0; i < 8; i++) {
-			const int lit = f[i][0] == 2 || f[i][1] == 2 || f[i][2] == 2 ? 0 : -40; // the top lighter
-			for (int j = 0; j < 3; j++)
-				corner(c + ax[f[i][j]], cr + lit, cg + lit, cb + lit);
+		SmsTexCorner c;
+		c.x = p.x, c.y = p.y, c.z = p.z, c.u = u, c.v = w;
+		c.r = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : r), c.g = (uint8_t)(g < 0 ? 0 : g > 255 ? 255 : g);
+		c.b = (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b), c.a = (uint8_t)(a < 0 ? 0 : a > 255 ? 255 : a);
+		out.push_back(c);
+	}
+	// a picture facing the view at c, `size` across, turned `turn`
+	static void sprite(std::vector<SmsTexCorner>& out, const V& c, const V& rt, const V& up, float size, float turn, int r, int g, int b, int a)
+	{
+		const float cs = cosf(turn) * size * 0.5f, sn = sinf(turn) * size * 0.5f;
+		const V ax = rt * cs + up * sn, ay = up * cs - rt * sn;
+		const V p0 = c - ax - ay, p1 = c + ax - ay, p2 = c + ax + ay, p3 = c - ax + ay;
+		texCorner(out, p0, 0, 1, r, g, b, a), texCorner(out, p1, 1, 1, r, g, b, a), texCorner(out, p2, 1, 0, r, g, b, a);
+		texCorner(out, p0, 0, 1, r, g, b, a), texCorner(out, p2, 1, 0, r, g, b, a), texCorner(out, p3, 0, 0, r, g, b, a);
+	}
+	// a streak from a to b, `w` wide, turned to face the eye (the glow across it)
+	static void streak(std::vector<SmsTexCorner>& out, const V& a, const V& b, const V& eye, float w, int r, int g, int bl, int al)
+	{
+		const V d = (b - a).unit(), toEye = (eye - a).unit();
+		V side    = V(d.y * toEye.z - d.z * toEye.y, d.z * toEye.x - d.x * toEye.z, d.x * toEye.y - d.y * toEye.x);
+		if (side.len() < 1e-4f)
+			return;
+		side = side.unit() * w;
+		// the glow picture's middle row across: u 0.5 along it, v across (0 to 1)
+		texCorner(out, a - side, 0.5f, 0, r, g, bl, al), texCorner(out, a + side, 0.5f, 1, r, g, bl, al), texCorner(out, b + side, 0.5f, 1, r, g, bl, al);
+		texCorner(out, a - side, 0.5f, 0, r, g, bl, al), texCorner(out, b + side, 0.5f, 1, r, g, bl, al), texCorner(out, b - side, 0.5f, 0, r, g, bl, al);
+	}
+
+	std::vector<SmsTexCorner> sceneSmoke, sceneFire, sceneGlow, sceneStar;
+	void drawGunsScene(const SmsEvDrawScene& e)
+	{
+		if (!texTried)
+			makeGunTextures();
+		if (!texSmoke || !texFire || !texGlow || !texStar)
+			return;
+		const V rt(e.view_mtx[0][0], e.view_mtx[0][1], e.view_mtx[0][2]), up(e.view_mtx[1][0], e.view_mtx[1][1], e.view_mtx[1][2]);
+		const V eye(e.eye);
+		sceneSmoke.clear(), sceneFire.clear(), sceneGlow.clear(), sceneStar.clear();
+		// smoke, furthest first (laid over each other)
+		int order[160], n = 0;
+		for (int i = 0; i < 160; i++)
+			if (puffs[i].life > 0 && puffs[i].kind == PUFF_SMOKE)
+				order[n++] = i;
+		for (int i = 1; i < n; i++) // (few: insertion sort by distance, furthest first)
+			for (int j = i; j > 0 && (puffs[order[j]].at - eye).len() > (puffs[order[j - 1]].at - eye).len(); j--) {
+				const int t = order[j];
+				order[j] = order[j - 1], order[j - 1] = t;
+			}
+		for (int k = 0; k < n; k++) {
+			const Puff& p = puffs[order[k]];
+			const float t = 1 - p.life / p.most; // 0 new, 1 gone
+			const float size = p.size * (1 + (p.grow - 1) * sqrtf(t));
+			const float alpha = (t < 0.1f ? t / 0.1f : 1) * (1 - t) * 0.85f;
+			const float g = 40 + 170 * (p.shade + (1 - p.shade) * t * 0.6f); // dark smoke greys as it thins
+			sprite(sceneSmoke, p.at, rt, up, size, p.turn, (int)g, (int)g, (int)(g * 1.02f), (int)(255 * alpha));
 		}
+		for (int i = 0; i < 160; i++) {
+			const Puff& p = puffs[i];
+			if (p.life <= 0 || p.kind == PUFF_SMOKE)
+				continue;
+			const float t = 1 - p.life / p.most;
+			if (p.kind == PUFF_FIRE) { // white-yellow, then orange, then deep red as it burns out
+				const float size = p.size * (1 + (p.grow - 1) * sqrtf(t));
+				const int r = 255, g = (int)(235 - 170 * t), b = (int)(150 - 150 * t * 1.5f);
+				sprite(sceneFire, p.at, rt, up, size, p.turn, r, g, b, (int)(255 * (1 - t * t)));
+			} else { // a spark: a short glowing streak along its flight
+				const V tail = p.at - p.v * 0.025f;
+				streak(sceneGlow, tail, p.at, eye, p.size, 255, (int)(220 - 120 * t), (int)(120 - 100 * t), (int)(255 * (1 - t)));
+			}
+		}
+		for (int i = 0; i < 24; i++) { // tracers: a hot streak with a glowing head
+			const Tracer& t = tracers[i];
+			if (t.life <= 0)
+				continue;
+			const float head = t.at < t.reach ? t.at : t.reach, back = t.at - (t.rifle ? 700.0f : 350.0f);
+			const float b0 = back > 0 ? back : 0;
+			if (head <= b0 + 1.0f)
+				continue;
+			const V hp = t.from + t.way * head;
+			streak(sceneGlow, t.from + t.way * b0, hp, eye, t.rifle ? 2.2f : 1.6f, 255, 200, 110, 230);
+			streak(sceneGlow, t.from + t.way * (head - (head - b0) * 0.3f), hp, eye, t.rifle ? 0.9f : 0.7f, 255, 250, 230, 255);
+			if (t.at < t.reach)
+				sprite(sceneGlow, hp, rt, up, t.rifle ? 9.0f : 7.0f, 0, 255, 230, 160, 255);
+		}
+		for (int i = 0; i < 8; i++) { // muzzle flashes and an explosion's first flash
+			const Flash& f = flashes[i];
+			if (f.life <= 0)
+				continue;
+			const float t = 1 - f.life / f.most;
+			sprite(sceneStar, f.at, rt, up, 28.0f * f.size * (0.8f + 0.4f * t), f.turn, 255, 230, 160, (int)(255 * (1 - t)));
+			sprite(sceneGlow, f.at, rt, up, 40.0f * f.size, 0, 255, 180, 90, (int)(140 * (1 - t)));
+		}
+		if (!sceneSmoke.empty())
+			api->models->draw_textured(&sceneSmoke[0], (int)sceneSmoke.size(), texSmoke, SMS_BLEND_ALPHA);
+		if (!sceneFire.empty())
+			api->models->draw_textured(&sceneFire[0], (int)sceneFire.size(), texFire, SMS_BLEND_ADD);
+		if (!sceneGlow.empty())
+			api->models->draw_textured(&sceneGlow[0], (int)sceneGlow.size(), texGlow, SMS_BLEND_ADD);
+		if (!sceneStar.empty())
+			api->models->draw_textured(&sceneStar[0], (int)sceneStar.size(), texStar, SMS_BLEND_ADD);
+	}
+
+	// the rocket's body: a smooth olive cylinder with a red nose cone and four fins, lit from above
+	void rocketCorner(const V& p, const V& n, int r, int g, int b)
+	{
+		const float l = 0.45f + 0.55f * fmaxf(0.0f, n.y * 0.7f + 0.4f);
+		corner(p, (int)(r * l), (int)(g * l), (int)(b * l));
 	}
 	void drawRocket(const Balloon& b)
 	{
 		const V c = b.from + b.way * b.along, fwd = b.way;
-		const V tail = c - fwd * 34.0f, nose = c + fwd * 22.0f;
-		beam(tail, nose, 5.0f, 90, 100, 90, 120, 130, 120);          // the body, olive grey
-		beam(nose, nose + fwd * 12.0f, 3.0f, 200, 30, 30, 230, 60, 50); // the red nose
-		V up = fabsf(fwd.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0);
-		const V s1 = V(fwd.y * up.z - fwd.z * up.y, fwd.z * up.x - fwd.x * up.z, fwd.x * up.y - fwd.y * up.x).unit();
+		V upw = fabsf(fwd.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0);
+		const V s1 = V(fwd.y * upw.z - fwd.z * upw.y, fwd.z * upw.x - fwd.x * upw.z, fwd.x * upw.y - fwd.y * upw.x).unit();
 		const V s2 = V(fwd.y * s1.z - fwd.z * s1.y, fwd.z * s1.x - fwd.x * s1.z, fwd.x * s1.y - fwd.y * s1.x).unit();
+		const float r = 5.0f;
+		const V tail = c - fwd * 34.0f, body = c + fwd * 18.0f, nose = c + fwd * 32.0f;
+		const int seg = 14;
+		for (int i = 0; i < seg; i++) {
+			const float a0 = 6.2831853f * i / seg, a1 = 6.2831853f * (i + 1) / seg;
+			const V n0 = s1 * cosf(a0) + s2 * sinf(a0), n1 = s1 * cosf(a1) + s2 * sinf(a1);
+			rocketCorner(tail + n0 * r, n0, 100, 112, 90), rocketCorner(body + n0 * r, n0, 100, 112, 90), rocketCorner(body + n1 * r, n1, 100, 112, 90);
+			rocketCorner(tail + n0 * r, n0, 100, 112, 90), rocketCorner(body + n1 * r, n1, 100, 112, 90), rocketCorner(tail + n1 * r, n1, 100, 112, 90);
+			const V cn0 = (n0 + fwd * 0.5f).unit(), cn1 = (n1 + fwd * 0.5f).unit(); // the nose
+			rocketCorner(body + n0 * r, cn0, 200, 40, 36), rocketCorner(nose, fwd, 220, 60, 50), rocketCorner(body + n1 * r, cn1, 200, 40, 36);
+			rocketCorner(tail + n0 * r, fwd * -1.0f, 50, 50, 50), rocketCorner(tail + n1 * r, fwd * -1.0f, 50, 50, 50), rocketCorner(tail, fwd * -1.0f, 30, 30, 30);
+		}
 		const V fins[4] = {s1, s2, s1 * -1.0f, s2 * -1.0f};
 		for (int i = 0; i < 4; i++) { // fins at the back, both sides of each
-			const V root = tail + fwd * 10.0f, tip = tail + fins[i] * 13.0f;
-			corner(tail, 70, 80, 70), corner(root, 70, 80, 70), corner(tip, 60, 70, 60);
-			corner(tail, 70, 80, 70), corner(tip, 60, 70, 60), corner(root, 70, 80, 70);
-		}
-		ball(tail - fwd * 6.0f, 7.0f + 3.0f * random01(), 255, 200, 60); // its flame
-	}
-	void drawGuns()
-	{
-		for (int i = 0; i < 24; i++) {
-			const Tracer& t = tracers[i];
-			if (t.life <= 0)
-				continue;
-			const float head = t.at < t.reach ? t.at : t.reach, back = t.at - (t.rifle ? 600.0f : 300.0f);
-			if (head <= (back > 0 ? back : 0) + 1.0f)
-				continue;
-			beam(t.from + t.way * (back > 0 ? back : 0), t.from + t.way * head, t.rifle ? 1.6f : 1.2f, 200, 120, 30, 255, 240, 170);
-			if (t.at >= t.reach && t.at - 400.0f < t.reach) // a spark where it hits
-				ball(t.from + t.way * t.reach, 6.0f, 255, 220, 120);
-		}
-		for (int i = 0; i < 4; i++) {
-			const Flash& f = flashes[i];
-			if (f.life > 0)
-				ball(f.at, (9.0f + 6.0f * random01()) * f.size, 255, 230, 120);
-		}
-		for (int i = 0; i < 96; i++) {
-			const Puff& p = puffs[i];
-			if (p.life <= 0)
-				continue;
-			const float t = 1.0f - p.life / p.most; // 0 new, 1 gone
-			if (p.fire) { // yellow, then orange, then dark red, swelling, then shrinking away
-				const float sz = p.size * (t < 0.3f ? 0.5f + t / 0.6f : 1.0f - (t - 0.3f) * 0.9f);
-				ball(p.at, sz, 255, (int)(230 - 180 * t), (int)(120 - 110 * t));
-			} else { // grey smoke, swelling and darkening, shrinking at the end
-				const float sz = p.size * (t < 0.7f ? 0.6f + t : 1.3f * (1.0f - (t - 0.7f) / 0.3f));
-				const int g = (int)(110 - 50 * t);
-				ball(p.at, sz, g, g, g);
-			}
+			const V root0 = tail + fins[i] * r, root1 = tail + fwd * 12.0f + fins[i] * r, tip = tail + fins[i] * (r + 9.0f) - fwd * 2.0f;
+			const V n = fins[(i + 1) % 4];
+			rocketCorner(root0, n, 80, 90, 72), rocketCorner(root1, n, 80, 90, 72), rocketCorner(tip, n, 80, 90, 72);
+			rocketCorner(root0, n * -1.0f, 80, 90, 72), rocketCorner(tip, n * -1.0f, 80, 90, 72), rocketCorner(root1, n * -1.0f, 80, 90, 72);
 		}
 	}
 	int balloonTick = 0;
@@ -1642,7 +1807,6 @@ struct Engine {
 					drawBalloon(balloons[p]);
 			}
 		gunsTick();
-		drawGuns();
 		drawPieces();
 		for (int i = 0; i < 8; i++) {
 			const Heart& h = heartList[i];

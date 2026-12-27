@@ -1365,6 +1365,7 @@ struct FluddWeapons : sms::Mod {
 		on<SmsEvDrawScene>(SMS_EV_DRAW_SCENE, [this](SmsEvDrawScene& e) {
 			if (ownGoop())
 				gp.draw(e);
+			eng.drawGunsScene(e); // Brutal Mario's bullets and rockets: their tracers, fire and smoke
 		});
 		on<SmsEvHit>(SMS_EV_OBJECT_HIT, [this](SmsEvHit& e) -> int {
 			if (ownGoop() && gp.onHit(e) == SMS_CANCEL)
