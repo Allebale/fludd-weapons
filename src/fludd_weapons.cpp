@@ -1173,6 +1173,7 @@ struct FluddWeapons : sms::Mod {
 			eng.defeatEvent     = core().event_id("fludd-weapons.defeat");
 			eng.hitEvent        = core().event_id("fludd-weapons.hit");
 			eng.corpseEvent     = core().event_id("fludd-weapons.corpse");
+			eng.npcEvent        = core().event_id("fludd-weapons.npc_hit");
 		}
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
 			eng.guns   = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;

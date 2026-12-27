@@ -1271,6 +1271,7 @@ struct Engine {
 	int brutalVolume = 100;   // Brutal Mario's sound volume (percent), said with brutal-mario.here
 	bool brutalCorpses = false; // and whether it takes the Submachine gun's kills as corpses (the game can hold them)
 	uint32_t hitEvent = 0, corpseEvent = 0; // each shot reaching an enemy (Brutal Mario's bullet holes); a corpse
+	uint32_t npcEvent = 0;                  // each shot reaching a character (Brutal Mario kills them)
 	struct ShotAt {
 		SmsObject enemy;
 		SmsVec3 at, way; // where it reached it (near enough: its side facing the shot), and the shot's way
@@ -2194,6 +2195,16 @@ struct Engine {
 			return;
 		Shooter by(*this, player);
 		const uint32_t f = api->actor->flags(e);
+		if (brutal && npcEvent && f && !(f & SMS_ACTOR_FLAG_DEAD) && !(f & SMS_ACTOR_FLAG_SMALL_ENEMY) && api->actor->kind &&
+		    api->actor->kind(e) == SMS_KIND_CHARACTER) { // a character shot: Brutal Mario's (it kills them, a ghost after)
+			Hit* h = hitOf(e);
+			ShotAt sa;
+			if (h && h->lastShot != shot && shotAt(e, dx, dz, weapon, sa)) {
+				h->lastShot = shot, h->last = time;
+				api->core->emit(mod, npcEvent, &sa, sizeof sa);
+			}
+			return;
+		}
 		if (!f || (f & SMS_ACTOR_FLAG_DEAD) || !(f & SMS_ACTOR_FLAG_SMALL_ENEMY))
 			return;
 		Hit* h = hitOf(e);
@@ -2502,6 +2513,11 @@ struct Engine {
 		const uint32_t f = api->actor->flags(ev.object);
 		const Weapon& k = cur(weapon);
 		const int kd    = kindOf(ev.object);
+		if (kd == SMS_KIND_CHARACTER && brutal && npcEvent) { // Brutal Mario: characters can be shot
+			const float l = sqrtf(d.velocity.x * d.velocity.x + d.velocity.z * d.velocity.z);
+			hitEnemy(ev.object, player, weapon, shot, l > 1e-3f ? d.velocity.x / l : 0.0f, l > 1e-3f ? d.velocity.z / l : 0.0f);
+			return;
+		}
 		if (kd != SMS_KIND_SMALL_ENEMY && kd != SMS_KIND_OTHER) {
 			otherHitDone(ev.object, kd, weapon, shot, ev.result, curSettings(weapon));
 			if (kd == SMS_KIND_SHADOW_MARIO && k.burst > 0.0f && !burstDone(shot)) { // the bazooka bursts on him
