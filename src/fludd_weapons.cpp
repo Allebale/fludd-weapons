@@ -55,7 +55,7 @@ const int kWeaponIds[]           = {W_NORMAL, W_RIFLE, W_SMG, W_BAZOOKA, W_FIRE_
 const int kWeaponCount           = 9;
 // the keyboard keys a weapon can be chosen with (the menu's choices after None)
 const char* const kNumberKeys[]   = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
-const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 2, 8, 9}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
+const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 8, 2, 9}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
 const char* const kKeyChoices[]   = {"None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
 // the goop weapons: FLUDD's own stream, as fire or electric goop (R left to the game)
 bool isGoop(int w) { return w == W_FIRE_GOOP || w == W_ELECTRIC_GOOP || w == W_BLACK_GOOP || w == W_ICE_GOOP; }
@@ -246,7 +246,7 @@ struct FluddWeapons : sms::Mod {
 			return true;
 		char key[32];
 		snprintf(key, sizeof key, "weapon_on_%d", w);
-		if (setting("weapons_from_nozzles", 1) && !(unlocked & (1u << w))) // not picked up in this stage yet
+		if (setting("weapons_from_nozzles", 0) && !(unlocked & (1u << w))) // not picked up in this stage yet
 			return false;
 		return setting(key, 1) != 0;
 	}
@@ -720,7 +720,7 @@ struct FluddWeapons : sms::Mod {
 	void goopSettings()
 	{
 		static const int kDefeat[3] = {5, 12, 12}, kLife[3] = {20, 20, 90}, kSize[3] = {130, 130, 160};
-		static const int kHits[3] = {3, 1, 1}, kWater[3] = {250, 200, 200};
+		static const int kHits[3] = {3, 1, 1}, kWater[3] = {2000, 1900, 200};
 		for (int g = 0; g < 3; g++) {
 			const std::string key(g == 2 ? "black_goop" : g ? "electric_goop" : "fire_goop");
 			goop::Stats& st = gp.set.kinds[g];
@@ -737,7 +737,7 @@ struct FluddWeapons : sms::Mod {
 		gp.set.walls      = setting("goop_walls", 1) != 0;
 		gp.set.npcs       = setting("goop_characters", 1) != 0;
 		gp.set.defeat     = setting("weapons_defeat", 1) != 0;
-		gp.set.quality    = setting("goop_quality", 2);
+		gp.set.quality    = setting("goop_quality", 1);
 		// ice: chosen here, or asked for by another mod (the Christmas Additions mod, through the service)
 		gp.set.ice        = s_iceAsked != 0;
 		gp.set.grassPress = setting("goop_grass_press", 0) != 0;
@@ -799,7 +799,7 @@ struct FluddWeapons : sms::Mod {
 		s.third  = setting("third_person_weapons", 1) != 0;
 		s.inView = inView;
 		const char* goopKey = w == W_RIFLE ? "rifle_goop" : w == W_SMG ? "smg_goop" : "bazooka_goop";
-		s.goop     = (float)setting(goopKey, w == W_BAZOOKA ? 400 : 100) / 100.0f;
+		s.goop     = (float)setting(goopKey, w == W_BAZOOKA ? 900 : 100) / 100.0f;
 		s.goopArea = w == W_BAZOOKA ? (float)setting("bazooka_goop_area", 400) / 100.0f : 0.0f;
 		s.noClean  = w == W_BAZOOKA && muteKeysHeld();
 		s.hitSize = 1.0f;
@@ -808,28 +808,28 @@ struct FluddWeapons : sms::Mod {
 		s.lift = 0.0f;
 		s.burst = 1.0f;
 		if (w == W_RIFLE) {
-			s.every    = (float)setting("rifle_rate", 13) / 10.0f;
+			s.every    = (float)setting("rifle_rate", 10) / 10.0f;
 			s.push     = (float)setting("rifle_push", 300) / 100.0f;
 			s.toDefeat = eng.brutal ? 1 : setting("rifle_defeat", 2); // (Brutal Mario: one hit)
 			s.water    = setting("rifle_water", 16);
 			s.hitSize  = (float)setting("rifle_hit", 100) / 100.0f;
 			s.dropSize = (float)setting(P().zoomed && inView ? "rifle_blob_scope" : inView ? "rifle_blob" : "rifle_blob_third", P().zoomed && inView ? 20 : 80) / 100.0f;
 		} else if (w == W_SMG) {
-			s.every    = (float)setting("smg_rate", 14) / 100.0f;
-			s.range    = (float)setting("smg_range", 30) / 30.0f; // (metres: its 3000 units at 30)
+			s.every    = (float)setting("smg_rate", 13) / 100.0f;
+			s.range    = (float)setting("smg_range", 60) / 30.0f; // (metres: its 3000 units at 30)
 			s.push     = (float)setting("smg_push", 90) / 100.0f;
 			s.toDefeat = eng.brutal ? 2 : setting("smg_defeat", 6); // (Brutal Mario: two hits)
 			s.water    = setting("smg_water", 16);
-			s.hitSize  = (float)setting("smg_hit", 100) / 100.0f;
+			s.hitSize  = (float)setting("smg_hit", 110) / 100.0f;
 			s.dropSize = (float)setting("smg_blob", 20) / 100.0f;
 		} else if (w == W_BAZOOKA) {
 			const bool down = !inView && thirdRocketDown();
 			const bool jump = inView ? rocketJumpOn() : down;
-			s.every    = (float)setting("bazooka_rate", 8) / 10.0f;
+			s.every    = (float)setting("bazooka_rate", 12) / 10.0f;
 			s.range    = (float)setting("bazooka_range", 100) / 100.0f;
 			s.toDefeat = eng.brutal ? 1 : setting("bazooka_defeat", 3);
 			s.water    = setting("bazooka_water", 60);
-			s.burst    = (float)setting(jump ? "bazooka_burst_jump" : inView ? "bazooka_burst" : "bazooka_burst_third", inView || jump ? 130 : 400) / 100.0f;
+			s.burst    = (float)setting(jump ? "bazooka_burst_jump" : inView ? "bazooka_burst" : "bazooka_burst_third", inView || jump ? 130 : 100) / 100.0f;
 			s.aimDown  = down;
 			s.push     = (float)setting(inView ? "bazooka_push" : "bazooka_push_third", inView ? 200 : 800) / 100.0f;
 			s.lift     = (float)setting("bazooka_lift", 40) / 100.0f;
@@ -846,7 +846,7 @@ struct FluddWeapons : sms::Mod {
 		}
 		s.viewRange = farNow();
 		s.look   = setting("bazooka_projectile_look", 2);
-		s.hearts = setting("rocket_jump", 2) != 0 && setting("enemy_hearts", 1) != 0;
+		s.hearts = setting("rocket_jump", 2) != 0 && setting("enemy_hearts", 0) != 0;
 		s.bosses = setting("boss_balance", 1) != 0;
 		const int sh   = setting("shadow_mario", 5);
 		s.shadowDamage = kShadowDamage[sh >= 0 && sh < kShadowCount ? sh : 2];
@@ -892,7 +892,7 @@ struct FluddWeapons : sms::Mod {
 		if (HELD_HAS(h, set_zoom) && h->set_zoom && P().bazookaView && !P().zoomed)
 			h->set_zoom(kNoZoom, SMS_ZOOM_FIRST_PERSON); // (into first person, its view as wide as ever)
 		else if (HELD_HAS(h, set_zoom) && h->set_zoom)
-			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 45) : setting("rifle_zoom", 25)) : 0.0f,
+			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 50) : setting("rifle_zoom", 25)) : 0.0f,
 			            P().zoomed ? (P().zoomFromThird ? SMS_ZOOM_FIRST_PERSON : 0) | (scopeShown() ? SMS_ZOOM_SCOPE : 0) : 0);
 	}
 
@@ -961,7 +961,7 @@ struct FluddWeapons : sms::Mod {
 	{
 		preset.addRow();
 		preset.optionBool("weapons", "FLUDD weapons, D-pad left and right", true);
-		preset.optionBool("weapons_from_nozzles", "Weapons picked up in each level (nozzles, coins, fire, shocks and more)", true);
+		preset.optionBool("weapons_from_nozzles", "Weapons picked up in each level (nozzles, coins, fire, shocks and more)", false);
 		preset.optionBool("weapon_on_1", "Rifle on", true);
 		preset.optionBool("weapon_on_2", "Submachine gun on", true);
 		preset.optionBool("weapon_on_3", "Bazooka on", true);
@@ -976,8 +976,8 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("weapon_key_3", "Keyboard key for the Bazooka", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 3);
 		preset.optionChoice("weapon_key_4", "Keyboard key for Fire goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 7);
 		preset.optionChoice("weapon_key_5", "Keyboard key for Electric goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 6);
-		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 2);
-		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 8);
+		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 8);
+		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 2);
 		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 9);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
@@ -992,7 +992,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rifle_distance", "Rifle distance from the camera", 50, 30, 120, 5);
 		preset.optionNumber("smg_distance", "Submachine gun distance from the camera", 45, 30, 120, 5);
 		preset.optionNumber("bazooka_distance", "Bazooka distance from the camera", 55, 30, 120, 5);
-		preset.optionNumber("rifle_rate", "Rifle fire rate (tenths of a second)", 13, 1, 100, 1);
+		preset.optionNumber("rifle_rate", "Rifle fire rate (tenths of a second)", 10, 1, 100, 1);
 		preset.optionNumber("rifle_push", "Rifle push (percent)", 300, 0, 400, 10);
 		preset.optionNumber("rifle_defeat", "Rifle shots to defeat", 2, 1, 10, 1);
 		preset.optionNumber("rifle_water", "Rifle water per shot", 16, 0, 200, 2);
@@ -1000,34 +1000,34 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("rifle_scope", "Rifle sniper scope while zoomed", true);
 		preset.optionBool("mouse_zoom", "Right mouse button held zooms the Rifle and the Submachine gun", true);
 		preset.optionBool("bazooka_first_person", "Right mouse button held with the Bazooka switches to first person", true);
-		preset.optionNumber("smg_zoom", "Submachine gun zoom (field of view)", 45, 10, 70, 5);
+		preset.optionNumber("smg_zoom", "Submachine gun zoom (field of view)", 50, 10, 70, 5);
 		preset.optionBool("smg_sight", "Submachine gun red dot sight while zoomed", true);
 		preset.optionNumber("rifle_hit", "Rifle hit size (percent, how near it must pass an enemy)", 100, 20, 500, 10);
 		preset.optionNumber("rifle_blob", "Rifle blob size in first person (percent)", 80, 20, 400, 10);
 		preset.optionNumber("rifle_blob_scope", "Rifle blob size while zoomed (percent)", 20, 20, 400, 10);
 		preset.optionNumber("rifle_blob_third", "Rifle blob size in third person (percent)", 80, 20, 400, 10);
-		preset.optionNumber("smg_rate", "Submachine gun fire rate (hundredths of a second)", 14, 1, 100, 1);
-		preset.optionNumber("smg_range", "Submachine gun range (metres)", 30, 5, 600, 5);
+		preset.optionNumber("smg_rate", "Submachine gun fire rate (hundredths of a second)", 13, 1, 100, 1);
+		preset.optionNumber("smg_range", "Submachine gun range (metres)", 60, 5, 600, 5);
 		preset.optionNumber("smg_push", "Submachine gun push (percent, under 100 weaker than FLUDD)", 90, 0, 400, 10);
 		preset.optionNumber("smg_defeat", "Submachine gun shots to defeat", 6, 1, 10, 1);
 		preset.optionNumber("smg_water", "Submachine gun water per shot", 16, 0, 200, 2);
-		preset.optionNumber("smg_hit", "Submachine gun hit size (percent)", 100, 20, 500, 10);
+		preset.optionNumber("smg_hit", "Submachine gun hit size (percent)", 110, 20, 500, 10);
 		preset.optionNumber("smg_blob", "Submachine gun blob size (percent)", 20, 20, 400, 10);
-		preset.optionNumber("bazooka_rate", "Bazooka fire rate (tenths of a second)", 8, 1, 200, 1);
+		preset.optionNumber("bazooka_rate", "Bazooka fire rate (tenths of a second)", 12, 1, 200, 1);
 		preset.optionNumber("bazooka_push", "Bazooka push in first person (percent)", 200, 0, 400, 10);
 		preset.optionNumber("bazooka_push_third", "Bazooka push in third person (percent)", 800, 0, 1000, 10);
 		preset.optionNumber("bazooka_range", "Bazooka range (percent)", 100, 10, 100, 10);
 		preset.optionNumber("bazooka_defeat", "Bazooka shots to defeat", 3, 1, 10, 1);
 		preset.optionNumber("bazooka_water", "Bazooka water per shot", 60, 0, 300, 5);
 		preset.optionNumber("bazooka_burst", "Bazooka burst size in first person (percent)", 130, 20, 400, 10);
-		preset.optionNumber("bazooka_burst_third", "Bazooka burst size in third person (percent)", 400, 20, 1000, 10);
+		preset.optionNumber("bazooka_burst_third", "Bazooka burst size in third person (percent)", 100, 20, 1000, 10);
 		preset.optionNumber("bazooka_burst_jump", "Bazooka burst size while rocket jumping (percent)", 130, 20, 400, 10);
 		preset.optionNumber("bazooka_lift", "Bazooka air height (percent)", 40, 0, 400, 10);
 		preset.optionChoice("bazooka_projectile_look", "Bazooka projectile",
 		             std::vector<const char*>(kProjectiles, kProjectiles + kProjectileCount), 2);
 		preset.optionNumber("rifle_goop", "Goop the Rifle cleans (percent)", 100, 100, 1000, 10);
 		preset.optionNumber("smg_goop", "Goop the Submachine gun cleans (percent)", 100, 100, 1000, 10);
-		preset.optionNumber("bazooka_goop", "Goop the Bazooka cleans (percent)", 400, 100, 1000, 10);
+		preset.optionNumber("bazooka_goop", "Goop the Bazooka cleans (percent)", 900, 100, 1000, 10);
 		preset.optionNumber("bazooka_goop_area", "Bazooka goop area (percent)", 400, 10, 1000, 10);
 		preset.optionBool("bazooka_keeps_symbols", "Bazooka leaves graffiti symbols for FLUDD in third person", true);
 		preset.optionBool("bazooka_air_forward", "Bazooka pushes enemies in the air forward, not up", true);
@@ -1042,9 +1042,9 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("rocket_jump_enemy_safe", "No rocket jump damage when a key shot hits an enemy", true);
 		preset.optionBool("rocket_jump_ouch", "Mario cries out when a rocket jump hurts", true);
 		preset.optionNumber("rocket_jump_cry_volume", "Mario's cry volume (percent)", 40, 1, 100, 1);
-		preset.optionBool("enemy_hearts", "Bazooka defeats drop a heart with rocket jumps on", true);
+		preset.optionBool("enemy_hearts", "Bazooka defeats drop a heart with rocket jumps on", false);
 		preset.optionNumber("rocket_jump_power", "Bazooka rocket jump strength (percent)", 130, 10, 300, 10);
-		preset.optionBool("no_wall_bump", "Mario never bumps off walls in the air (he slides along them)", false);
+		preset.optionBool("no_wall_bump", "Mario never bumps off walls in the air (he slides along them)", true);
 		preset.optionBool("rocket_aim", "Carried rockets fly to the middle of the screen", true);
 		preset.optionNumber("rocket_jump_power_third", "Bazooka rocket jump height in third person (percent)", 150, 10, 300, 10);
 		preset.optionBool("rifle_coin_magnet", "Enemies defeated with the Rifle's scope send their coins to you", true);
@@ -1063,12 +1063,12 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rocket_jump_feet_third", "Rocket jump forward boost off your feet in third person (percent)", 30, 0, 300, 10);
 		preset.optionNumber("fire_goop_defeat", "Fire goop burning time before an enemy is defeated (tenths of a second)", 5, 1, 100, 1);
 		preset.optionNumber("fire_goop_hits", "Fire goop burns before an enemy is defeated", 3, 1, 20, 1);
-		preset.optionNumber("fire_goop_water", "Fire goop water use (percent of FLUDD's)", 250, 10, 2000, 10);
+		preset.optionNumber("fire_goop_water", "Fire goop water use (percent of FLUDD's)", 2000, 10, 2000, 10);
 		preset.optionNumber("fire_goop_life", "Fire goop lasts (seconds)", 20, 5, 600, 5);
 		preset.optionNumber("fire_goop_size", "Fire goop puddle size (percent)", 130, 20, 300, 10);
 		preset.optionNumber("electric_goop_defeat", "Electric goop shock time before an enemy is defeated (tenths of a second)", 12, 1, 100, 1);
 		preset.optionNumber("electric_goop_hits", "Electric goop shocks before an enemy is defeated", 1, 1, 20, 1);
-		preset.optionNumber("electric_goop_water", "Electric goop water use (percent of FLUDD's)", 200, 10, 2000, 10);
+		preset.optionNumber("electric_goop_water", "Electric goop water use (percent of FLUDD's)", 1900, 10, 2000, 10);
 		preset.optionNumber("electric_goop_life", "Electric goop lasts (seconds)", 20, 5, 600, 5);
 		preset.optionNumber("electric_goop_size", "Electric goop puddle size (percent)", 130, 20, 300, 10);
 		preset.optionBool("ice_goop_fast", "Ice goop makes you move fast", true);
@@ -1076,7 +1076,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("portal_npcs", "Characters and enemies go through portals too", true);
 		preset.optionBool("portal_items", "Thrown fruit and other moving things go through portals too", true);
 		preset.optionBool("portal_gun_look", "Portal gun in a white shell look", true);
-		preset.optionNumber("portal_entry", "Portal entry size, easier to go in when fast (percent)", 100, 100, 400, 10);
+		preset.optionNumber("portal_entry", "Portal entry size, easier to go in when fast (percent)", 200, 100, 400, 10);
 		{ // a button: the test cube in front of Mario
 			SmsOption o    = SmsOption();
 			o.size         = sizeof o;
@@ -1097,7 +1097,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("goop_grass_press", "Electric and black goop press the grass down (Remastered builds)", false);
 		preset.optionBool("goop_grass_burn", "Fire goop burns the grass and sets it alight (Remastered builds)", false);
 		static const char* const kQualities[] = {"Very low", "Low", "Medium", "High", "Very high"};
-		preset.optionChoice("goop_quality", "Goop quality (lower for slower PCs)", std::vector<const char*>(kQualities, kQualities + 5), 2);
+		preset.optionChoice("goop_quality", "Goop quality (lower for slower PCs)", std::vector<const char*>(kQualities, kQualities + 5), 1);
 		preset.check();
 
 		// the D-pad, once a frame
@@ -1238,7 +1238,7 @@ struct FluddWeapons : sms::Mod {
 			return !d.underwater && !d.source && d.amount > 0 && pg.noFall(eng.time) ? SMS_CANCEL : SMS_CONTINUE;
 		});
 		on<SmsEvPlayerStatus>(SMS_EV_PLAYER_STATUS, [this](SmsEvPlayerStatus& e) -> int {
-			if (e.to != 0x208B0u || !(e.from & 0x800u) || !setting("no_wall_bump", 0))
+			if (e.to != 0x208B0u || !(e.from & 0x800u) || !setting("no_wall_bump", 1))
 				return SMS_CONTINUE;
 			const SmsPlayerApi* pl = api().player;
 			SmsPlayer p;
@@ -1270,7 +1270,7 @@ struct FluddWeapons : sms::Mod {
 		// a nozzle picked up (out of its box or lying in the stage), not getting off Yoshi (his juice
 		// to the hover) nor a nozzle the stage or a cutscene gives
 		on<SmsEvPlayerNozzle>(SMS_EV_PLAYER_NOZZLE, [this](SmsEvPlayerNozzle& e) -> int {
-			if (setting("weapons_from_nozzles", 1) && e.reason == SMS_NOZZLE_SWITCH && e.from != 3 && e.from != -1 && playing)
+			if (setting("weapons_from_nozzles", 0) && e.reason == SMS_NOZZLE_SWITCH && e.from != 3 && e.from != -1 && playing)
 				nozzlePicked(e.to);
 			return SMS_CONTINUE;
 		});
@@ -1328,7 +1328,7 @@ struct FluddWeapons : sms::Mod {
 				if (api().player->get(&m) && m.valid)
 					rocketAim.tick(m.position);
 			}
-			if (!setting("weapons_from_nozzles", 1) || !playing)
+			if (!setting("weapons_from_nozzles", 0) || !playing)
 				return;
 			const int coins = api().game->coins ? api().game->coins() : 0;
 			if (coins >= 75) // 75 coins: every weapon
@@ -1358,7 +1358,7 @@ struct FluddWeapons : sms::Mod {
 		// hurt by toxic water (the stage's damaging water: hurt by the ground, not by something, while
 		// in water) gives the Electric goop too
 		on(SMS_EV_PLAYER_DAMAGE, [this](SmsEvent& ev) {
-			if (!setting("weapons_from_nozzles", 1) || !playing || !ev.data
+			if (!setting("weapons_from_nozzles", 0) || !playing || !ev.data
 			    || ev.size < offsetof(SmsEvDamage, source) + sizeof(SmsObject))
 				return;
 			const SmsEvDamage& d = *(const SmsEvDamage*)ev.data;
@@ -1371,12 +1371,12 @@ struct FluddWeapons : sms::Mod {
 		});
 		// Yoshi eats a fruit: the Black and Ice goop
 		on(SMS_EV_YOSHI_EAT, [this](SmsEvent&) {
-			if (setting("weapons_from_nozzles", 1) && playing)
+			if (setting("weapons_from_nozzles", 0) && playing)
 				unlockWeapons((1u << 6) | (1u << 7), "Black and ice goop picked up");
 		});
 		// a 1-Up gives a weapon not had yet
 		on<SmsEvItem>(SMS_EV_ITEM_COLLECTED, [this](SmsEvItem& e) {
-			if (!setting("weapons_from_nozzles", 1) || !playing)
+			if (!setting("weapons_from_nozzles", 0) || !playing)
 				return;
 			if (e.kind == SMS_ITEM_BLUE_COIN) // a blue coin: the Portal gun
 				unlockWeapons(1u << 8, "Portal gun picked up");
@@ -1454,7 +1454,7 @@ struct FluddWeapons : sms::Mod {
 					goop::Goop::Player& gl = gp.players[pl];
 					pg.haveGlide = gl.gliding;
 					pg.firstPerson = firstPerson();
-					pg.entry = (float)setting("portal_entry", 100) / 100.0f;
+					pg.entry = (float)setting("portal_entry", 200) / 100.0f;
 					pg.glideVX = gl.glideX / gp.lastDt, pg.glideVZ = gl.glideZ / gp.lastDt;
 					pg.warp(pl, eng.time);
 					pg.haveGlide = false;
