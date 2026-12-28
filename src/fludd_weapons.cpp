@@ -23,6 +23,8 @@
 #include "cube.h"
 
 // the weapons (the menu's): the mod's own numbers
+// a "zoom" that only asks the First Person mod for first person: a field of view it takes as its own (1.3.3)
+const float kNoZoom = 165.0f;
 enum { W_NORMAL = 0, W_SHOTGUN = 1, W_RIFLE = 2, W_BAZOOKA = 3, W_SMG = 4, W_FIRE_GOOP = 5, W_ELECTRIC_GOOP = 6, W_BLACK_GOOP = 7,
        W_ICE_GOOP = 8, // ice: this mod's own (the game sprays black goop)
        W_PORTAL = 9 }; // the Portal gun (portals.h)
@@ -169,6 +171,7 @@ struct FluddWeapons : sms::Mod {
 		bool zoomed   = false; // the Rifle's zoom
 		bool zoomFromThird = false; // zoomed from third person (into first person for it)
 		bool sawFirst = false;      // ...and first person has come on for it
+		bool bazookaView = false;   // the Bazooka: in first person while the right mouse button is held (from third)
 	double zoomedAt  = 0;       // when the zoom came on (the scope comes in with it)
 		bool upWasDown = false, rightWasDown = false, leftWasDown = false;
 		bool aimWasDown = false, zoomByAim = false; // the right mouse button held: zoomed while it is
@@ -376,6 +379,18 @@ struct FluddWeapons : sms::Mod {
 	{
 		return cur == 0 && mouseRight > 0 && api().input && api().input->key_down(mouseRight) &&
 		       (chosen() == W_RIFLE || chosen() == W_SMG) && setting("mouse_zoom", 1);
+	}
+	// the right mouse button held with the Bazooka (in third person): first person while it is held
+	void bazookaFirstPerson()
+	{
+		Player& pl = P();
+		const bool held = cur == 0 && mouseRight > 0 && api().input && api().input->key_down(mouseRight) &&
+		                  chosen() == W_BAZOOKA && setting("bazooka_first_person", 1);
+		if (held && !pl.bazookaView && !pl.aimWasDown && !firstPerson() && thirdPersonWeapons() && weaponNow() == chosen()) {
+			pl.bazookaView = true;
+			info("bazooka: first person while the right mouse button is held");
+		} else if (!held && pl.bazookaView)
+			pl.bazookaView = false;
 	}
 	void toggleZoom(const SmsPad& p)
 	{
@@ -874,7 +889,9 @@ struct FluddWeapons : sms::Mod {
 				pump = t / len;
 		}
 		h->pose(cur, flags, pump, hold);
-		if (HELD_HAS(h, set_zoom) && h->set_zoom)
+		if (HELD_HAS(h, set_zoom) && h->set_zoom && P().bazookaView && !P().zoomed)
+			h->set_zoom(kNoZoom, SMS_ZOOM_FIRST_PERSON); // (into first person, its view as wide as ever)
+		else if (HELD_HAS(h, set_zoom) && h->set_zoom)
 			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 45) : setting("rifle_zoom", 25)) : 0.0f,
 			            P().zoomed ? (P().zoomFromThird ? SMS_ZOOM_FIRST_PERSON : 0) | (scopeShown() ? SMS_ZOOM_SCOPE : 0) : 0);
 	}
@@ -982,6 +999,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rifle_zoom", "Rifle zoom, D-pad up (field of view)", 25, 5, 60, 5);
 		preset.optionBool("rifle_scope", "Rifle sniper scope while zoomed", true);
 		preset.optionBool("mouse_zoom", "Right mouse button held zooms the Rifle and the Submachine gun", true);
+		preset.optionBool("bazooka_first_person", "Right mouse button held with the Bazooka switches to first person", true);
 		preset.optionNumber("smg_zoom", "Submachine gun zoom (field of view)", 45, 10, 70, 5);
 		preset.optionBool("smg_sight", "Submachine gun red dot sight while zoomed", true);
 		preset.optionNumber("rifle_hit", "Rifle hit size (percent, how near it must pass an enemy)", 100, 20, 500, 10);
@@ -1090,6 +1108,7 @@ struct FluddWeapons : sms::Mod {
 				For w(*this, pl);
 				switchWeapon(pad(pl));
 				toggleZoom(pad(pl));
+				bazookaFirstPerson();
 				if (weaponNow() == W_PORTAL) // D-pad up: the other colour next; held: both closed
 					pg.upButton(pl, (pad(pl).held & SMS_PAD_UP) != 0, eng.time);
 			}
