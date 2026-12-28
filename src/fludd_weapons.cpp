@@ -467,7 +467,7 @@ struct FluddWeapons : sms::Mod {
 	// up (1, "rocket_key_launch"). The keyboard's key is player 1's; the controller's button anyone's.
 	int keyLaunchNow() const
 	{
-		const int pop = setting("rocket_air_pop", 1) ? 2 : 0;
+		const int pop = setting("rocket_air_pop", 0) ? 2 : 0;
 		if (!setting("rocket_key_launch", 1))
 			return pop;
 		const SmsPad p = pad(cur);
@@ -1057,7 +1057,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("shoulder_aim_crosshair_color", "Shooter aim crosshair color",
 		                    std::vector<const char*>(aim::kCrossNames, aim::kCrossNames + aim::kCrossCount), 8);
 		preset.optionBool("rocket_key_launch", "Bazooka rocket jump key shots launch enemies up", true);
-		preset.optionBool("rocket_air_pop", "Bazooka shots defeat enemies in the air at once", true);
+		preset.optionBool("rocket_air_pop", "Bazooka shots defeat enemies in the air at once", false);
 		preset.optionNumber("rocket_key_launch_height", "Bazooka rocket jump key launch height (percent)", 80, 10, 300, 10);
 		preset.optionNumber("rocket_jump_feet", "Rocket jump forward boost off your feet (percent)", 50, 0, 300, 10);
 		preset.optionNumber("rocket_jump_feet_third", "Rocket jump forward boost off your feet in third person (percent)", 30, 0, 300, 10);
