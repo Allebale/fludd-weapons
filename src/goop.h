@@ -1930,6 +1930,40 @@ struct Goop {
 		return false;
 	}
 
+	// the height of the goop's top over (x, z) near height y (a puddle there): for other mods' blood and
+	// gibs to lie on it (fludd-weapons.goop_top). 0 none there
+	int topAt(float x, float y, float z, float* top) const
+	{
+		int found = 0;
+		for (int i = 0; i < kPuddles; i++) {
+			const Puddle& p = puddles[i];
+			if (!p.on || p.ny < 0.3f)
+				continue;
+			const float r = sizeNow(p);
+			if (r < 1.0f)
+				continue;
+			const float dx = x - p.x, dz = z - p.z;
+			if (dx * dx + dz * dz > r * r * 1.2f)
+				continue;
+			float t[3], b[3];
+			basis(p, t, b);
+			const float dy0 = y - p.y;
+			if (fabsf(dy0) > r * 0.6f + 120.0f)
+				continue;
+			const float a = atan2f(dx * b[0] + dy0 * b[1] + dz * b[2], dx * t[0] + dy0 * t[1] + dz * t[2]);
+			const float e = edgeAt(p, a, r);
+			if (dx * dx + dz * dz > e * e)
+				continue;
+			const float lift = 1.0f + 0.04f * (float)i;
+			// its flat top: the plane through its middle, lifted by its thickness
+			const float h = p.y + lift * p.ny - (p.nx * dx + p.nz * dz) / p.ny + thickOf(r) * p.ny;
+			if (!found || h > *top)
+				*top = h;
+			found = 1;
+		}
+		return found;
+	}
+
 	// a puddle: a round of the goop's picture with a wavy edge, lying a little thick on the ground with
 	// a rounded, darker edge, joining other puddles of its kind where they overlap
 	bool joined[kPuddles][56];

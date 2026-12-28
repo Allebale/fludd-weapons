@@ -1280,6 +1280,20 @@ struct FluddWeapons : sms::Mod {
 						eng.brutalVolume = *(const int*)e.data; // its sound volume, percent
 					eng.brutalCorpses = e.data && e.size >= 2 * sizeof(int) && ((const int*)e.data)[1] != 0;
 				});
+			// Brutal Mario asks where goop's top is, to lay its blood and gibs on it: {at, top, found}
+			const uint32_t topEvent = core().event_id("fludd-weapons.goop_top");
+			if (topEvent)
+				on(topEvent, [this](SmsEvent& e) {
+					struct Top {
+						SmsVec3 at;
+						float top;
+						int found;
+					};
+					if (!e.data || e.size < sizeof(Top))
+						return;
+					Top& q  = *(Top*)e.data;
+					q.found = gp.topAt(q.at.x, q.at.y, q.at.z, &q.top);
+				});
 			eng.wallDefeatEvent = core().event_id("fludd-weapons.wall_defeat");
 			eng.defeatEvent     = core().event_id("fludd-weapons.defeat");
 			eng.hitEvent        = core().event_id("fludd-weapons.hit");
