@@ -193,6 +193,8 @@ struct Engine {
 		int told = -1;             // the weapon last logged as fired
 		double shotAt = -10;       // its last shot (the pack's gun kicks back)
 		int shotWeapon = 0;
+		SmsObject rifleAim = 0;    // the rifle's last shot: what it was aimed at, and where the aim met it
+		V rifleAt;
 		bool sightAim = false;     // looking through a sight (zoomed): the gun held up in the view's middle
 		V sightFrom;               // its muzzle there (the world): the tracers and the flash start there
 	};
@@ -493,6 +495,8 @@ struct Engine {
 					at = V(hit);
 			} else
 				e = target(eye, f, reachNow, weapon, s.hitSize, &at);
+			if (weapon == RIFLE) // where the crosshair met what it is aimed at (Brutal Mario's head shots)
+				pl.rifleAim = e, pl.rifleAt = at;
 			const bool intoPortal = !down && portalAt && portalAt(portalCtx, at);
 			if (intoPortal)
 				e = 0; // aimed into a portal: nothing hit there, on through it
@@ -2299,9 +2303,22 @@ struct Engine {
 		h->last = time;
 		if (h->hits < k.toDefeat)
 			api->core->log(mod, SMS_LOG_DEBUG, "an enemy hit by the %s, %d of %d", kNames[weapon], h->hits, k.toDefeat);
-		if (h->hits >= k.toDefeat && weapon == SMG && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
+		// Brutal Mario: a rifle shot to the head (the aim met it in its top third and more) leaves the body, its
+		// head popped: a corpse of Brutal Mario's (it pops the head, the body falls)
+		bool headShot = false;
+		if (weapon == RIFLE && brutal && brutalCorpses && corpseEvent && players[player & 1].rifleAim == e) {
+			SmsVec3 p;
+			float r = 50.0f, hgt = 80.0f;
+			if (api->actor->hit_size)
+				api->actor->hit_size(e, &r, &hgt);
+			if (api->game->object_position(e, &p) && players[player & 1].rifleAt.y > p.y + hgt * 0.6f)
+				headShot = true;
+		}
+		if (h->hits >= k.toDefeat && (weapon == SMG || headShot) && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
+			if (headShot)
+				sa.at = players[player & 1].rifleAt.s(); // (where it was hit: the head)
 			h->hits = 0; // Brutal Mario: the Submachine gun's kill a corpse it rolls about (it defeats it after)
-			api->core->log(mod, SMS_LOG_INFO, "an enemy made a corpse by the submachine gun (Brutal Mario)");
+			api->core->log(mod, SMS_LOG_INFO, "an enemy made a corpse by the %s (Brutal Mario)", headShot ? "rifle, a head shot" : "submachine gun");
 			api->core->emit(mod, corpseEvent, &sa, sizeof sa);
 			return;
 		}
