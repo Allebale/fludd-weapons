@@ -126,6 +126,38 @@ struct FluddWeapons : sms::Mod {
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
 	SmsMesh sightMesh = 0, sightBare = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
+	// blood on them as on Mario (Brutal Mario's brutal-mario.blood_on_mario: its colour and how much): copies of
+	// the models with it, made again when it changes enough
+	uint32_t bloodWant = 0, bloodMade = 0;
+	SmsMesh bloodyHeld[3] = {}, bloodyPack[3] = {}, bloodyPackGun[3] = {}, bloodySmg = 0;
+	SmsMesh bloody(SmsMesh plain, SmsMesh bloodyOne) { return bloodMade && bloodyOne ? bloodyOne : plain; }
+	void makeBloody()
+	{
+		// (made again only when its colour or amount moved enough: 16 steps of each)
+		const uint32_t want = bloodWant & 0xF0F0F0F0u;
+		if (want == bloodMade)
+			return;
+		const SmsApi& a = api();
+		SmsMesh* all[10] = {&bloodyHeld[0], &bloodyHeld[1], &bloodyHeld[2], &bloodyPack[0], &bloodyPack[1], &bloodyPack[2],
+		                    &bloodyPackGun[0], &bloodyPackGun[1], &bloodyPackGun[2], &bloodySmg};
+		for (int i = 0; i < 10; i++)
+			if (*all[i])
+				a.models->destroy(handle(), *all[i]), *all[i] = 0;
+		bloodMade = want;
+		if (!(want & 0xFF))
+			return;
+		const uint32_t c = bloodWant;
+		for (int i = 0; i < 3; i++) {
+			std::vector<SmsCorner> v = wmodels::bloodied(wmodels::cornersOf(wmodels::kHeld[i]), c);
+			bloodyHeld[i] = a.models->create(handle(), v.data(), (int)v.size());
+			v = wmodels::bloodied(wmodels::cornersOf(wmodels::kPack[i]), c);
+			bloodyPack[i] = a.models->create(handle(), v.data(), (int)v.size());
+			v = wmodels::bloodied(wmodels::cornersOf(wmodels::kPackGun[i]), c);
+			bloodyPackGun[i] = a.models->create(handle(), v.data(), (int)v.size());
+		}
+		const std::vector<SmsCorner> v = wmodels::bloodied(wmodels::smgNoHandleCorners(), c);
+		bloodySmg = a.models->create(handle(), v.data(), (int)v.size());
+	}
 	// each view as it was last drawn (SMS_EV_DRAW_SCENE): where from, and its right, up and ahead
 	struct View {
 		bool known = false;
@@ -624,6 +656,7 @@ struct FluddWeapons : sms::Mod {
 		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : -1;
 		if (which < 0)
 			return;
+		makeBloody();
 		if (!canFire()) // a stage's opening or a cutscene: the game's own FLUDD, as it poses him there
 			return;
 		SmsPlayer m = SmsPlayer();
@@ -644,7 +677,7 @@ struct FluddWeapons : sms::Mod {
 				const bool sighted = which == 2 && P().zoomed && setting("smg_sight", 1) && sightMesh;
 				const bool withSight = which == 2 && setting("smg_sight", 1) && sightMesh && smgNoHandle;
 				if (!(sighted && sightUp(pl))) // zoomed through the sight: the gun out of sight, the sight in the middle
-					a.models->draw(withSight ? smgNoHandle : held[which], SMS_FRAME_HELD, pl, place);
+					a.models->draw(withSight ? bloody(smgNoHandle, bloodySmg) : bloody(held[which], bloodyHeld[which]), SMS_FRAME_HELD, pl, place);
 				if (which == 2 && setting("smg_sight", 1) && sightMesh && !sighted) { // the sight on the gun's top
 					float on[3][4];
 					const float my = kSightOnY, mz = kSightOnZ; // on its top, where its handle was
@@ -660,7 +693,7 @@ struct FluddWeapons : sms::Mod {
 		if (setting("third_person_models", 1) && !climbing) { // on his back (co-op: the other's view of one held too)
 			hide |= 1 << SMS_FRAME_BACK;
 			const float id[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
-			a.models->draw(pack[which], SMS_FRAME_BACK, pl, id);
+			a.models->draw(bloody(pack[which], bloodyPack[which]), SMS_FRAME_BACK, pl, id);
 			// its gun level on top, turned about where it sits on the neck, kicking back and up as it fires
 			float B[3][4], L[3][4];
 			if (a.models->frame(SMS_FRAME_BACK, pl, B) && a.models->frame(SMS_FRAME_BACK_LEVEL, pl, L)) {
@@ -692,7 +725,7 @@ struct FluddWeapons : sms::Mod {
 				const float place[3][4] = {{1, 0, 0, off[0]},
 				                           {0, c, -sn, off[1] + py - (c * py - sn * pz) - back - py},
 				                           {0, sn, c, off[2] + pz - (sn * py + c * pz) - pz}};
-				a.models->draw(packGun[which], SMS_FRAME_BACK_LEVEL, pl, place);
+				a.models->draw(bloody(packGun[which], bloodyPackGun[which]), SMS_FRAME_BACK_LEVEL, pl, place);
 				// its muzzle in the world (the shots start there), and where Mario was then
 				const float* mz = wmodels::kPackGunMuzzleAt[which];
 				float g[3];
@@ -1298,6 +1331,13 @@ struct FluddWeapons : sms::Mod {
 					if (e.data && e.size >= sizeof(int))
 						eng.brutalVolume = *(const int*)e.data; // its sound volume, percent
 					eng.brutalCorpses = e.data && e.size >= 2 * sizeof(int) && ((const int*)e.data)[1] != 0;
+				});
+			// Brutal Mario's blood on Mario (0xRRGGBBAA, the alpha how much): the weapons have it too
+			const uint32_t bloodEvent = core().event_id("brutal-mario.blood_on_mario");
+			if (bloodEvent)
+				on(bloodEvent, [this](SmsEvent& e) {
+					if (e.data && e.size >= sizeof(uint32_t))
+						bloodWant = *(const uint32_t*)e.data;
 				});
 			// Brutal Mario asks where goop's top is, to lay its blood and gibs on it: {at, top, found}
 			const uint32_t topEvent = core().event_id("fludd-weapons.goop_top");
