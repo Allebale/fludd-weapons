@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Chainsaw** (a new weapon, D-pad left and right or key 0): hold R (RT) to rev it and saw whatever is right in front of Mario. An enemy sawn through is cut in half: the halves fall, topple over and lie there for a while before they fade and the enemy counts as defeated. Across from the ground, top to bottom in a jump. It needs no water. With Brutal Mario, blood sprays while you saw and the halves bleed. New settings: Chainsaw on, Keyboard key for the Chainsaw (0), Chainsaw time to cut an enemy in half (4 tenths of a second), Chainsaw halves lie there (5 seconds, 0 for none), Chainsaw volume. Cutting in half needs the newest of Allebale's game builds; on others the enemy is defeated whole.
+- **Punches and kicks:** B with an enemy right in front of Mario punches it, then punches again, then kicks (a kick straight away in the air) instead of diving; without an enemy there B dives as ever. The F key does it any time. Two hits defeat an enemy and send it flying. New settings: Mario can punch and kick enemies (On), B punches and kicks when an enemy is right in front of Mario (On), Punches and kicks to defeat an enemy (2), Punch and kick push (100 percent).
 - **Other mods' enemies:** shots, the Bazooka's burst and the fire and electric goop now reach enemies another mod makes itself, such as Christmas Additions' gingerbread men, gnomes, bauble Bob-ombs, toys, Spinies, Lakitu and Krampus (with Christmas Additions 1.20.0). Any mod can take part: see `src/others.h`.
 - **Colour Help:** burning and electric goop take the colours chosen in the Colour Help mod.
 - **Brutal Mario: Rifle head shots:** a Rifle shot whose aim meets an enemy in its top part leaves a corpse for Brutal Mario to pop the head of, not a burst.

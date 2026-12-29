@@ -22,6 +22,8 @@ A mod for the Super Mario Sunshine PC port: FLUDD fires a Rifle, a Submachine gu
 - Weapons off on Pinna Park's roller coaster (its own rockets); FLUDD's jet pack under the sea.
 
 - The goop weapons: fire, electric and black goop out of FLUDD, puddles and wall goop where it lands.
+- The Chainsaw (`src/saw.h`): R (RT) held saws the enemy in front of Mario in half. Its sounds are the [Freedoom project](https://freedoom.github.io)'s (`mod/sounds/chainsaw-license.txt`).
+- Punches and kicks (`src/melee.h`): B with an enemy in front of Mario, or F.
 - The Portal gun (`src/portals.h`): left click or R (RT) fires the blue portal, right click or L (LT) the orange
   one (the clicks need a game with the mouse's buttons as keys; while it is out they don't jump or dive, and L
   doesn't aim over the shoulder), aimed in first person by the view, else at the middle of the screen. Mario

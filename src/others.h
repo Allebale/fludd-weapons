@@ -26,7 +26,8 @@ struct Shot {
 	uint32_t size;
 	SmsVec3 from, to;
 	float radius;
-	int weapon; // 1 shotgun, 2 rifle, 3 bazooka, 4 submachine gun, 5 fire, 6 electric, 7 black, 8 ice goop
+	int weapon; // 1 shotgun, 2 rifle, 3 bazooka, 4 submachine gun, 5 fire, 6 electric, 7 black, 8 ice goop,
+	            // 10 the chainsaw, 11 a punch or a kick
 	int player;
 	uint32_t shot; // its number: the same for a shot's every tick (goop: 0)
 	float share;
@@ -137,6 +138,24 @@ struct Others {
 			api->water->set(i, &d);
 			s.tag = 0;
 		}
+	}
+
+	// a blow that is no drop (the chainsaw's bar, a punch or a kick): a short shot of its own from a to b. 1 when an
+	// enemy of another mod's took it
+	bool strike(shots::Engine& eng, int player, int weapon, const shots::V& a, const shots::V& b, float radius, float share)
+	{
+		if (!shotEvent)
+			return false;
+		Shot e;
+		memset(&e, 0, sizeof e);
+		e.size = sizeof e, e.from = a.s(), e.to = b.s(), e.radius = radius, e.weapon = weapon, e.player = player;
+		e.shot = eng.nextShot++, e.share = share, e.dist = 1e9f;
+		eng.api->core->emit(eng.mod, shotEvent, &e, sizeof e);
+		if (!e.hit)
+			return false;
+		e.sure = 1;
+		eng.api->core->emit(eng.mod, shotEvent, &e, sizeof e);
+		return true;
 	}
 
 	void goopAt(const goop::Goop& gp, GoopAt& q) const

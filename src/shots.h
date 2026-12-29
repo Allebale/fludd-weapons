@@ -2207,8 +2207,13 @@ struct Engine {
 	bool (*breakFrozen)(void* ctx, SmsObject e) = nullptr;
 	void* breakCtx = nullptr;
 
+	bool (*leaveBe)(void* ctx, SmsObject e) = nullptr; // an enemy cut in two (the chainsaw): no hits any more
+	void* leaveCtx = nullptr;
+
 	void hitEnemy(SmsObject e, int player, int weapon, uint32_t shot, float dx, float dz)
 	{
+		if (leaveBe && leaveBe(leaveCtx, e))
+			return;
 		if ((weapon == BAZOOKA || weapon == RIFLE) && breakFrozen && breakFrozen(breakCtx, e))
 			return;
 		Shooter by(*this, player);

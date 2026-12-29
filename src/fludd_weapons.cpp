@@ -17,6 +17,7 @@
 #include "sight.h"
 #include "goop.h"
 #include "others.h"
+#include "melee.h"
 #include "coins.h"
 #include "aim.h"
 #include "rocket_aim.h"
@@ -28,7 +29,8 @@
 const float kNoZoom = 165.0f;
 enum { W_NORMAL = 0, W_SHOTGUN = 1, W_RIFLE = 2, W_BAZOOKA = 3, W_SMG = 4, W_FIRE_GOOP = 5, W_ELECTRIC_GOOP = 6, W_BLACK_GOOP = 7,
        W_ICE_GOOP = 8, // ice: this mod's own (the game sprays black goop)
-       W_PORTAL = 9 }; // the Portal gun (portals.h)
+       W_PORTAL = 9,    // the Portal gun (portals.h)
+       W_CHAINSAW = 10 }; // the Chainsaw (saw.h)
 
 #include <math.h>
 #include <string>
@@ -50,13 +52,13 @@ bool has(const SmsHeldFluddApi* h, size_t end) { return h && h->size >= end; }
 #define HELD_HAS(h, field) has(h, offsetof(SmsHeldFluddApi, field) + sizeof(void*))
 
 const char* const kWeaponNames[] = {"FLUDD", "Rifle", "Submachine gun", "Bazooka", "Fire goop", "Electric goop", "Black goop", "Ice goop",
-                                    "Portal gun"};
+                                    "Portal gun", "Chainsaw"};
 const int kWeaponIds[]           = {W_NORMAL, W_RIFLE, W_SMG, W_BAZOOKA, W_FIRE_GOOP,
-                                    W_ELECTRIC_GOOP, W_BLACK_GOOP, W_ICE_GOOP, W_PORTAL};
-const int kWeaponCount           = 9;
+                                    W_ELECTRIC_GOOP, W_BLACK_GOOP, W_ICE_GOOP, W_PORTAL, W_CHAINSAW};
+const int kWeaponCount           = 10;
 // the keyboard keys a weapon can be chosen with (the menu's choices after None)
 const char* const kNumberKeys[]   = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
-const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 8, 2, 9}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
+const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 8, 2, 9, 10}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
 const char* const kKeyChoices[]   = {"None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
 // the goop weapons: FLUDD's own stream, as fire or electric goop (R left to the game)
 bool isGoop(int w) { return w == W_FIRE_GOOP || w == W_ELECTRIC_GOOP || w == W_BLACK_GOOP || w == W_ICE_GOOP; }
@@ -125,6 +127,9 @@ struct FluddWeapons : sms::Mod {
 	RecommendedPreset preset{*this}; // the "Settings preset" row: Recommended (the defaults) or Custom
 	shots::Engine eng; // the shots, hits and bursts (the mod API's water drops and actors)
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
+	saw::Chainsaw chainsaw;
+	melee::Fists fists; // punches and kicks
+	int meleeKey = -1;
 	others::Others others; // other mods' own enemies in the way of the shots, the bursts and the goop
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
 	SmsMesh sightMesh = 0, sightBare = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
@@ -638,6 +643,45 @@ struct FluddWeapons : sms::Mod {
 		return true;
 	}
 
+	// the Chainsaw: in FLUDD's place in view, or on an arm over his shoulder from a pack on his back
+	void drawChainsaw(int pl, const SmsHeldFluddState& s)
+	{
+		const SmsApi& a = api();
+		makeBloody();
+		if (!canFire())
+			return;
+		SmsPlayer m = SmsPlayer();
+		m.size      = sizeof m;
+		if (!a.player->get(&m) || !m.valid)
+			return;
+		if (!chainsaw.made)
+			chainsaw.make();
+		if (chainsaw.bloodMade != bloodMade)
+			chainsaw.setBlood((bloodMade & 0xFF) ? wmodels::bloodied(saw::bodyModel(), bloodWant) : std::vector<SmsCorner>(), bloodMade);
+		int hide = 0;
+		if (s.first_person && s.held) {
+			hide |= 1 << SMS_FRAME_HELD;
+			if (m.health > 0)
+				chainsaw.drawHeld(pl);
+		}
+		if (setting("third_person_models", 1)) {
+			hide |= 1 << SMS_FRAME_BACK;
+			const float id[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+			a.models->draw(bloody(pack[0], bloodyPack[0]), SMS_FRAME_BACK, pl, id);
+			float B[3][4], L[3][4];
+			if (a.models->frame(SMS_FRAME_BACK, pl, B) && a.models->frame(SMS_FRAME_BACK_LEVEL, pl, L)) {
+				const float py = wmodels::kPivotY, pz = wmodels::kPivotZ;
+				const float pw[3] = {B[0][1] * py + B[0][2] * pz, B[1][1] * py + B[1][2] * pz, B[2][1] * py + B[2][2] * pz};
+				float off[3];
+				for (int c = 0; c < 3; c++)
+					off[c] = L[0][c] * pw[0] + L[1][c] * pw[1] + L[2][c] * pw[2];
+				chainsaw.drawBack(pl, shots::V(off[0], off[1], off[2]));
+			}
+		}
+		if (hide)
+			a.models->hide_fludd(pl, hide);
+	}
+
 	void drawModels(int pl, int w, const SmsHeldFluddState& s)
 	{
 		const SmsApi& a = api();
@@ -654,6 +698,10 @@ struct FluddWeapons : sms::Mod {
 			sightMesh = a.models->create(handle(), sc.data(), (int)sc.size());
 			sightBare = a.models->create(handle(), sz.data(), (int)sz.size());
 			smgNoHandle = wmodels::makeSmgNoHandle(a.models, handle());
+		}
+		if (w == W_CHAINSAW) {
+			drawChainsaw(pl, s);
+			return;
 		}
 		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : -1;
 		if (which < 0)
@@ -1005,6 +1053,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("weapon_on_6", "Black goop on", true);
 		preset.optionBool("weapon_on_7", "Ice goop on", true);
 		preset.optionBool("weapon_on_8", "Portal gun on", true);
+		preset.optionBool("weapon_on_9", "Chainsaw on", true);
 		preset.optionChoice("weapon_key_0", "Keyboard key for FLUDD", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 1);
 		preset.optionChoice("weapon_key_1", "Keyboard key for the Rifle", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 5);
 		preset.optionChoice("weapon_key_2", "Keyboard key for the Submachine gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 4);
@@ -1014,7 +1063,15 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 8);
 		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 2);
 		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 9);
+		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 10);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
+		preset.optionNumber("chainsaw_time", "Chainsaw time to cut an enemy in half (tenths of a second)", 4, 1, 50, 1);
+		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
+		preset.optionNumber("chainsaw_volume", "Chainsaw volume (percent)", 100, 0, 200, 10);
+		preset.optionBool("melee", "Mario can punch and kick enemies", true);
+		preset.optionBool("melee_button", "B punches and kicks when an enemy is right in front of Mario", true);
+		preset.optionNumber("melee_defeat", "Punches and kicks to defeat an enemy", 2, 1, 10, 1);
+		preset.optionNumber("melee_push", "Punch and kick push (percent)", 100, 0, 400, 10);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
 		preset.optionBool("third_person_models", "Weapon packs in place of FLUDD in third person", true);
 		preset.optionBool("boss_balance", "Weapons made for bosses, not Shadow Mario", true);
@@ -1171,6 +1228,7 @@ struct FluddWeapons : sms::Mod {
 			for (int pl = 0; pl < players(); pl++) { // each player's own controller (co-op)
 				For w(*this, pl);
 				padRead(r.pads[pl]);
+				fists.padRead(pl, r.pads[pl], canFire() && !onCoaster && ownShots(), pl == 0 && meleeKey > 0 && api().input->key_down(meleeKey));
 			}
 		});
 
@@ -1197,6 +1255,16 @@ struct FluddWeapons : sms::Mod {
 			}
 		}
 		info(gp.canFreeze() ? "ice goop freezes enemies' animations (the game's api->parts)" : "ice goop: this game can't hold enemies' animations still");
+		chainsaw.eng = fists.eng = &eng, chainsaw.others = fists.others = &others;
+		chainsaw.parts = gp.parts, fists.saw = &chainsaw;
+		chainsaw.tools.find(&api()), fists.tools = chainsaw.tools;
+		chainsaw.cutEvent = core().event_id ? core().event_id("fludd-weapons.cut") : 0;
+		fists.hitEvent    = core().event_id ? core().event_id("fludd-weapons.melee") : 0;
+		meleeKey          = api().input->bind_key(handle(), "melee", "F");
+		info("the Chainsaw: this game %s; punches and kicks: %s", chainsaw.canCut() ? "draws enemies cut in half" : "can't draw enemies cut in half (they are defeated whole)",
+		     fists.tools.anim ? "Mario's own animations" : "this game can't play his animations for them");
+		eng.leaveCtx    = &chainsaw;
+		eng.leaveBe     = [](void* ctx, SmsObject e) -> bool { return static_cast<saw::Chainsaw*>(ctx)->isCut(e); };
 		eng.breakCtx    = &gp;
 		eng.breakFrozen = [](void* ctx, SmsObject e) -> bool { return static_cast<goop::Goop*>(ctx)->shatter(e); };
 		api().core->provide(handle(), "fludd-weapons.goop", 1, &s_goopService);
@@ -1248,6 +1316,8 @@ struct FluddWeapons : sms::Mod {
 				unlocked  = 0; // a new stage: the nozzles' weapons to pick up again (a save state's load keeps them)
 				haveStart = false;
 			}
+			chainsaw.reset(playing);
+			fists.reset();
 			eng.stageReset();
 			gp.stageReset();
 			pg.reset();
@@ -1390,7 +1460,7 @@ struct FluddWeapons : sms::Mod {
 				return;
 			const int coins = api().game->coins ? api().game->coins() : 0;
 			if (coins >= 75) // 75 coins: every weapon
-				unlockWeapons(0x1FEu, "Every weapon picked up");
+				unlockWeapons(0x3FEu, "Every weapon picked up");
 			else if (coins >= 20) // 20 coins: the Black and Ice goop
 				unlockWeapons((1u << 6) | (1u << 7), "Black and ice goop picked up");
 			for (int pl = 0; pl < players(); pl++) {
@@ -1478,6 +1548,16 @@ struct FluddWeapons : sms::Mod {
 			pg.passDrops([this](uint32_t tag, const shots::V& at, const shots::V& v) { eng.portalWarped(tag, at, v); });
 			eng.followShoves(dt);
 			eng.popTick();
+			chainsaw.defeats = eng.brutal || setting("weapons_defeat", 1) != 0;
+			chainsaw.need    = (float)setting("chainsaw_time", 4) / 10.0f;
+			chainsaw.lies    = (float)setting("chainsaw_halves", 5);
+			chainsaw.volume  = (float)setting("chainsaw_volume", 100) / 100.0f;
+			fists.on         = setting("melee", 1) != 0;
+			fists.byButton   = setting("melee_button", 1) != 0;
+			fists.toDefeat   = setting("melee_defeat", 2);
+			fists.push       = (float)setting("melee_push", 100) / 100.0f;
+			chainsaw.halves(t.dt);
+			fists.flyingTick();
 			eng.chompTick();
 			{
 				For f(*this, 0); // (rocket jumps: player 1's)
@@ -1496,6 +1576,8 @@ struct FluddWeapons : sms::Mod {
 					eng.setStats(w, shotSettings(w)); // (this player's view: first or third person's numbers)
 				eng.playerTurn(pl, shotWeapon(w) ? w : 0, P().rHeld && fireNow, s.first_person && s.held,
 				               eng.cur(w), eng.curSettings(w));
+				chainsaw.tick(pl, w == W_CHAINSAW && fireNow, w == W_CHAINSAW && P().rHeld && fireNow, t.dt);
+				fists.tick(pl);
 				drawModels(pl, w, s);
 				if (w == W_PORTAL && P().rHeld && !P().rWas && fireNow) // the Portal gun: R (RT) blue, L (LT) orange
 					firePortal(pl, s, 0);
@@ -1560,7 +1642,7 @@ struct FluddWeapons : sms::Mod {
 			const int w = weaponNow();
 			if (ownGoop()) // a goop weapon: FLUDD's own stream made goop (none: its water)
 				gp.onEmit(e, isGoop(w) && !shotWeapon(w) ? w : 0);
-			return shotWeapon(w) || w == W_PORTAL ? SMS_CANCEL : SMS_CONTINUE;
+			return shotWeapon(w) || w == W_PORTAL || w == W_CHAINSAW ? SMS_CANCEL : SMS_CONTINUE;
 		});
 		// a drop landing: goop leaves goop, water washes it (the SMG's shot a good splash, the
 		// bazooka's none with the rocket jump keys held)
@@ -1754,7 +1836,7 @@ struct FluddWeapons : sms::Mod {
 			// it not full (it fills up as R is held, as ever); the weapon does not fire then
 			SmsPlayer pl = SmsPlayer();
 			pl.size = sizeof pl;
-			if (weaponNow() != W_PORTAL && player().get(&pl) && pl.has_fludd && !pl.on_yoshi // (the Portal gun needs no water)
+			if (weaponNow() != W_PORTAL && weaponNow() != W_CHAINSAW && player().get(&pl) && pl.has_fludd && !pl.on_yoshi // (the Portal gun and the Chainsaw need no water)
 			    && (pl.water <= 0 || (pl.in_water && pl.water < pl.max_water))) {
 				rHeld = false;
 				return;
