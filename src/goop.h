@@ -1638,16 +1638,57 @@ struct Goop {
 			return;
 		madeTextures = true;
 		std::vector<uint8_t> px;
-		makeElectric(px, false);
+		makeElectric(px, false), inColour(px, wantElectric);
 		texElectric = api->models->texture_create(mod, px.data(), kTex, kTex);
 		makeElectric(px, true);
 		texBlack = api->models->texture_create(mod, px.data(), kTex, kTex);
-		makeFire(px);
+		makeFire(px), inColour(px, wantFire);
 		texFire = api->models->texture_create(mod, px.data(), kTex, kTex);
 		makeIce(px);
 		texIce = api->models->texture_create(mod, px.data(), kTex, kTex);
 		makePortalGun(px);
 		texPortal = api->models->texture_create(mod, px.data(), kTex, kTex);
+	}
+	// Colour Help's colours for burning and electric goop (0xRRGGBBAA, 0 its own): their pictures made again,
+	// each spot as light as it was, in that colour
+	uint32_t wantFire = 0, wantElectric = 0;
+	static void inColour(std::vector<uint8_t>& px, uint32_t c)
+	{
+		if (!c)
+			return;
+		const float cr = (float)(c >> 24), cg = (float)((c >> 16) & 0xFF), cb = (float)((c >> 8) & 0xFF);
+		for (size_t i = 0; i + 3 < px.size(); i += 4) {
+			const float l = (0.30f * px[i] + 0.59f * px[i + 1] + 0.11f * px[i + 2]) / 150.0f; // about 1 on its base
+			const float k = 0.45f + 0.55f * l;
+			const float shine = l > 1.35f ? (l - 1.35f) * 160.0f : 0.0f;
+			const float v[3] = {cr * k + shine, cg * k + shine, cb * k + shine};
+			for (int ch = 0; ch < 3; ch++)
+				px[i + ch] = (uint8_t)(v[ch] > 255.0f ? 255.0f : v[ch]);
+		}
+	}
+	void recolour(uint32_t fire, uint32_t electric)
+	{
+		if (fire == wantFire && electric == wantElectric)
+			return;
+		const bool f = fire != wantFire, e = electric != wantElectric;
+		wantFire = fire, wantElectric = electric;
+		if (!madeTextures)
+			return; // (made in them)
+		std::vector<uint8_t> px;
+		if (f) {
+			makeFire(px), inColour(px, wantFire);
+			const SmsTexture t = api->models->texture_create(mod, px.data(), kTex, kTex);
+			if (t)
+				api->models->texture_destroy(mod, texFire), texFire = t;
+		}
+		if (e) {
+			makeElectric(px, false), inColour(px, wantElectric);
+			const SmsTexture t = api->models->texture_create(mod, px.data(), kTex, kTex);
+			if (t)
+				api->models->texture_destroy(mod, texElectric), texElectric = t;
+		}
+		for (int p = 0; p < 2; p++)
+			dressed[p] = -1; // FLUDD's look has them too: put on again
 	}
 	SmsTexture texOf(int kind) const { return kind == kPortalLook ? texPortal : kind == kFire ? texFire : kind == kBlack ? texBlack : kind == kIce ? texIce : texElectric; }
 

@@ -1288,6 +1288,7 @@ struct Engine {
 	int brutalVolume = 100;   // Brutal Mario's sound volume (percent), said with brutal-mario.here
 	bool brutalCorpses = false; // and whether it takes the Submachine gun's kills as corpses (the game can hold them)
 	uint32_t hitEvent = 0, corpseEvent = 0; // each shot reaching an enemy (Brutal Mario's bullet holes); a corpse
+	uint32_t blastEvent = 0;                // the Bazooka's burst, for other mods' own enemies (others.h's Blast)
 	uint32_t npcEvent = 0;                  // each shot reaching a character (Brutal Mario kills them)
 	struct ShotAt {
 		SmsObject enemy;
@@ -2461,6 +2462,19 @@ struct Engine {
 			inIt++;
 		}
 		burstOthers(player, weapon, shot, at, r, s);
+		if (blastEvent) { // other mods' own enemies in it (others::Blast)
+			struct {
+				uint32_t size;
+				SmsVec3 at;
+				float radius;
+				int weapon, player;
+				uint32_t shot;
+				float share;
+				int hits;
+			} b = {(uint32_t)sizeof b, at.s(), r, weapon, player, shot, s.defeat ? 1.0f / (float)(k.toDefeat > 0 ? k.toDefeat : 1) : 0.0f, 0};
+			api->core->emit(mod, blastEvent, &b, sizeof b);
+			inIt += b.hits;
+		}
 		cleanGoop(at, s.goopArea > 0.0f ? 860.0f * s.goopArea : r * 1.2f, s.goop, s.noClean);
 		explode(player, at, r);
 		rocketJump(player, at, r, s, s.enemySafe && inIt > 0);

@@ -16,6 +16,7 @@
 #include "models.h"
 #include "sight.h"
 #include "goop.h"
+#include "others.h"
 #include "coins.h"
 #include "aim.h"
 #include "rocket_aim.h"
@@ -124,6 +125,7 @@ struct FluddWeapons : sms::Mod {
 	RecommendedPreset preset{*this}; // the "Settings preset" row: Recommended (the defaults) or Custom
 	shots::Engine eng; // the shots, hits and bursts (the mod API's water drops and actors)
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
+	others::Others others; // other mods' own enemies in the way of the shots, the bursts and the goop
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
 	SmsMesh sightMesh = 0, sightBare = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
 	// blood on them as on Mario (Brutal Mario's brutal-mario.blood_on_mario: its colour and how much): copies of
@@ -1358,6 +1360,22 @@ struct FluddWeapons : sms::Mod {
 			eng.hitEvent        = core().event_id("fludd-weapons.hit");
 			eng.corpseEvent     = core().event_id("fludd-weapons.corpse");
 			eng.npcEvent        = core().event_id("fludd-weapons.npc_hit");
+			// other mods' own enemies (others.h)
+			others.shotEvent = core().event_id("fludd-weapons.shot");
+			eng.blastEvent   = core().event_id("fludd-weapons.blast");
+			others.goopEvent = core().event_id("fludd-weapons.goop_at");
+			if (others.goopEvent)
+				on(others.goopEvent, [this](SmsEvent& e) {
+					if (e.data && e.size >= sizeof(others::GoopAt))
+						others.goopAt(gp, *(others::GoopAt*)e.data);
+				});
+			// Colour Help's colours for burning and electric goop (0xRRGGBBAA each, 0 its own)
+			const uint32_t colourEvent = core().event_id("colour-help.goop");
+			if (colourEvent)
+				on(colourEvent, [this](SmsEvent& e) {
+					if (e.data && e.size >= 2 * sizeof(uint32_t))
+						gp.recolour(((const uint32_t*)e.data)[0], ((const uint32_t*)e.data)[1]);
+				});
 		}
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick& t) {
 			eng.guns   = gunsSaid >= 0 && eng.time - gunsSaid < 0.5;
@@ -1453,6 +1471,7 @@ struct FluddWeapons : sms::Mod {
 			for (int w = 1; w < shots::WEAPONS; w++)
 				eng.setStats(w, shotSettings(w));
 			eng.followStraight(dt);
+			others.tick(eng, gp); // other mods' own enemies in the shots' way
 			// the water through the portals: FLUDD's, the goop's, the guns' shots and the bazooka's
 			if (setting("portal_npcs", 1) || setting("portal_items", 1)) // characters, walking enemies, items too
 				pg.passActors(eng.time, setting("portal_npcs", 1) != 0, setting("portal_items", 1) != 0);

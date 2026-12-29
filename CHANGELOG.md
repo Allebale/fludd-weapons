@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Other mods' enemies:** shots, the Bazooka's burst and the fire and electric goop now reach enemies another mod makes itself, such as Christmas Additions' gingerbread men, gnomes, bauble Bob-ombs, toys, Spinies, Lakitu and Krampus (with Christmas Additions 1.20.0). Any mod can take part: see `src/others.h`.
+- **Colour Help:** burning and electric goop take the colours chosen in the Colour Help mod.
 - **Brutal Mario: Rifle head shots:** a Rifle shot whose aim meets an enemy in its top part leaves a corpse for Brutal Mario to pop the head of, not a burst.
 - **Submachine gun range** (setting, metres, 30 as it was): how far its shots reach and hit, from 5 to 600 metres.
 - **Zoom with the right mouse button:** holding it zooms the Rifle (as D-pad up does, sniper scope and all) and now the Submachine gun too, which zooms less: it has a red dot sight (a 3D model in its blue) on its top in place of its carrying handle, with the First Person crosshair in its glass, and zoomed the whole gun comes up into the middle of the view, aimed down the sight (the First Person crosshair in its glass), the tracers and the flash from its muzzle there. Let go and the zoom ends. While it zooms, the right click doesn't dive. New settings: Right mouse button held zooms the Rifle and the Submachine gun (On), Submachine gun zoom (45), Submachine gun red dot sight while zoomed (On). D-pad up zooms the Submachine gun too.
