@@ -11,7 +11,7 @@ struct Enemy {
 };
 static Enemy one;
 static SmsPlayer mario;
-static int animCalls, sounds, tellCut, tellMelee;
+static int corpses, animCalls, sounds, tellCut, tellMelee;
 static void* table[64], *ptable[64], *gtable[256], *atable[16];
 
 static int s_vel(SmsObject, SmsVec3* o) { *o = one.v; return 1; }
@@ -35,7 +35,7 @@ static int s_part(uint32_t, const SmsVec3*) { return 1; }
 static void s_sound(uint32_t, const SmsVec3*) { sounds++; }
 static int s_clip(const int16_t*, int, int, float) { sounds++; return 1; }
 static void s_log(SmsMod*, int, const char* f, ...) { va_list a; va_start(a, f); printf("  "); vprintf(f, a); puts(""); va_end(a); }
-static int s_emit(SmsMod*, uint32_t e, void* d, uint32_t) { if (e == 1) tellCut |= 1 << ((saw::CutAt*)d)->stage; if (e == 2) tellMelee++; return 0; }
+static int s_emit(SmsMod*, uint32_t e, void* d, uint32_t) { if (e == 1) tellCut |= 1 << ((saw::CutAt*)d)->stage; if (e == 2) tellMelee++; if (e == 3) corpses++; return 0; }
 static const char* s_dir(SmsMod*) { return "mod"; }
 
 int main()
@@ -133,6 +133,20 @@ int main()
 	}
 	printf("  %.0f units up, defeats %d\n", top, one.defeats);
 	assert(one.defeats == 1 && top > 5 && top < 50);
+	puts("with Brutal Mario's corpses: the last hit makes one, nothing bursts here; without: defeated");
+	for (int on = 1; on >= 0; on--) {
+		one = Enemy(), eng.time += 5, eng.brutal = true, eng.brutalCorpses = on, eng.corpseEvent = 3, corpses = 0;
+		for (int i = 0; i < 30; i++) {
+			eng.time += dt;
+			pad         = SmsPadStatus();
+			pad.buttons = i < 2 ? SMS_PAD_B : 0;
+			f.padRead(0, pad, true, false);
+			f.tick(0), f.flyingTick();
+		}
+		printf("  corpses %d, defeats %d\n", corpses, one.defeats);
+		assert(corpses == on && one.defeats == !on);
+	}
+	eng.brutal = false;
 	puts("running: the dive; carrying something: the game's; a jump kick once a jump");
 	one.p.z = 900, eng.time += 5;
 	auto press = [&](bool ground, float speed) {

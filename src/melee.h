@@ -243,6 +243,15 @@ struct Fists {
 			*c = Count(), c->o = o;
 		c->last = eng->time, c->hits++;
 		const bool last  = c->hits >= toDefeat;
+		// Brutal Mario with corpses on (its "Rolling corpses burst after..." setting): the last hit leaves a corpse it rolls
+		// about and bursts after those seconds, as the Submachine gun's kills
+		shots::Engine::ShotAt body;
+		if (last && eng->brutal && eng->brutalCorpses && eng->corpseEvent && eng->shotAt(o, way.x, way.z, shots::SMG, body)) {
+			c->o = 0, c->hits = 0;
+			api()->core->log(eng->mod, SMS_LOG_INFO, "an enemy made a corpse by a %s (Brutal Mario)", kick ? "kick" : "punch");
+			api()->core->emit(eng->mod, eng->corpseEvent, &body, sizeof body);
+			return;
+		}
 		const bool walks = (api()->actor->flags(o) & SMS_ACTOR_FLAG_WALKS) != 0;
 		shove(o, way, (last ? 36.0f : kick ? 24.0f : 13.0f) * push, last ? (kick ? 5.0f : 3.5f) : kick ? 2.0f : 0.0f, walks);
 		if (!last)
