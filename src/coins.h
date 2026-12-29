@@ -57,6 +57,7 @@ struct Magnet {
 	{
 		pulling    = 0;
 		freshCount = 0;
+		bodyCount  = 0;
 		for (int w = 0; w < kWatch; w++)
 			spots[w].until = -100;
 		scopedAt[0] = scopedAt[1] = -100;
@@ -167,6 +168,36 @@ struct Magnet {
 		if (api->core)
 			api->core->log(mod, SMS_LOG_INFO, "coin magnet: watching a Rifle kill for its coins (%d coins already there)",
 			               sp->seenCount);
+	}
+
+	// a Rifle's kill that is a corpse a while (Brutal Mario): its coins come when that bursts, not now
+	struct Body {
+		SmsObject enemy;
+		int player;
+	};
+	Body bodies[kWatch];
+	int bodyCount = 0;
+	void body(int player, SmsObject enemy, bool zoomed, double now)
+	{
+		player &= 1;
+		if (!zoomed && now - scopedAt[player] > 2.0)
+			return;
+		for (int i = 0; i < bodyCount; i++)
+			if (bodies[i].enemy == enemy)
+				return;
+		if (bodyCount >= kWatch) // (the oldest makes way)
+			memmove(bodies, bodies + 1, (size_t)(--bodyCount) * sizeof bodies[0]);
+		bodies[bodyCount].enemy    = enemy;
+		bodies[bodyCount++].player = player;
+	}
+	void bodyBursts(SmsObject enemy, const V& at, double now)
+	{
+		for (int i = 0; i < bodyCount; i++)
+			if (bodies[i].enemy == enemy) {
+				defeated(bodies[i].player, at, true, now);
+				bodies[i] = bodies[--bodyCount];
+				return;
+			}
 	}
 
 	void watch(double now)

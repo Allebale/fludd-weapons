@@ -2309,22 +2309,17 @@ struct Engine {
 		h->last = time;
 		if (h->hits < k.toDefeat)
 			api->core->log(mod, SMS_LOG_DEBUG, "an enemy hit by the %s, %d of %d", kNames[weapon], h->hits, k.toDefeat);
-		// Brutal Mario: a rifle shot to the head (the aim met it in its top third and more) leaves the body, its
-		// head popped: a corpse of Brutal Mario's (it pops the head, the body falls)
-		bool headShot = false;
-		if (weapon == RIFLE && brutal && brutalCorpses && corpseEvent && players[player & 1].rifleAim == e) {
-			SmsVec3 p;
-			float r = 50.0f, hgt = 80.0f;
-			if (api->actor->hit_size)
-				api->actor->hit_size(e, &r, &hgt);
-			if (api->game->object_position(e, &p) && players[player & 1].rifleAt.y > p.y + hgt * 0.6f)
-				headShot = true;
-		}
-		if (h->hits >= k.toDefeat && (weapon == SMG || headShot) && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
-			if (headShot)
-				sa.at = players[player & 1].rifleAt.s(); // (where it was hit: the head)
-			h->hits = 0; // Brutal Mario: the Submachine gun's kill a corpse it rolls about (it defeats it after)
-			api->core->log(mod, SMS_LOG_INFO, "an enemy made a corpse by the %s (Brutal Mario)", headShot ? "rifle, a head shot" : "submachine gun");
+		// Brutal Mario: the Submachine gun's and the Rifle's kills are corpses it rolls about, bursting after its
+		// setting's seconds (it defeats them then); the Rifle's have their top blown off
+		if (h->hits >= k.toDefeat && (weapon == SMG || weapon == RIFLE) && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
+			if (weapon == RIFLE) {
+				if (players[player & 1].rifleAim == e)
+					sa.at = players[player & 1].rifleAt.s(); // (where the aim met it)
+				if (onBody)
+					onBody(defeatCtx, player, e);
+			}
+			h->hits = 0;
+			api->core->log(mod, SMS_LOG_INFO, "an enemy made a corpse by the %s (Brutal Mario)", kNames[weapon]);
 			api->core->emit(mod, corpseEvent, &sa, sizeof sa);
 			return;
 		}
@@ -2412,6 +2407,7 @@ struct Engine {
 	// told of each enemy a weapon's shots defeat, where it was (the Coin Magnet)
 	void* defeatCtx = 0;
 	void (*onDefeat)(void* ctx, int player, int weapon, const V& at) = 0;
+	void (*onBody)(void* ctx, int player, SmsObject enemy) = 0; // a Rifle's kill left a corpse (Brutal Mario)
 
 	// a mod's own goop washed by a burst (the goop weapons', goop.h): its own puddles too
 	void* washCtx = 0;

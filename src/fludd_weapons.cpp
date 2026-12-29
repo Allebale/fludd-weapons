@@ -1306,6 +1306,11 @@ struct FluddWeapons : sms::Mod {
 			if (weapon == shots::RIFLE && self->setting("rifle_coin_magnet", 1))
 				self->magnet.defeated(pl, at, self->ps[pl & 1].zoomed, self->eng.time);
 		};
+		eng.onBody = [](void* ctx, int pl, SmsObject enemy) {
+			FluddWeapons* self = static_cast<FluddWeapons*>(ctx);
+			if (self->setting("rifle_coin_magnet", 1))
+				self->magnet.body(pl, enemy, self->ps[pl & 1].zoomed, self->eng.time);
+		};
 		eng.washCtx  = &gp;
 		eng.washGoop = [](void* g, float x, float y, float z, float r) { static_cast<goop::Goop*>(g)->washBurst(x, y, z, r); };
 		if (ownShots())
@@ -1404,6 +1409,16 @@ struct FluddWeapons : sms::Mod {
 					if (e.data && e.size >= sizeof(int))
 						eng.brutalVolume = *(const int*)e.data; // its sound volume, percent
 					eng.brutalCorpses = e.data && e.size >= 2 * sizeof(int) && ((const int*)e.data)[1] != 0;
+				});
+			const uint32_t burstEvent = core().event_id("brutal-mario.corpse_bursts"); // (just before its coins come)
+			if (burstEvent)
+				on(burstEvent, [this](SmsEvent& e) {
+					struct Bursts {
+						SmsObject enemy;
+						SmsVec3 at;
+					};
+					if (e.data && e.size >= sizeof(Bursts))
+						magnet.bodyBursts(((const Bursts*)e.data)->enemy, shots::V(((const Bursts*)e.data)->at), eng.time);
 				});
 			// Brutal Mario's blood on Mario (0xRRGGBBAA, the alpha how much): the weapons have it too
 			const uint32_t bloodEvent = core().event_id("brutal-mario.blood_on_mario");
