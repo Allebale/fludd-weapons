@@ -28,6 +28,7 @@ static int s_alpha(SmsObject, float a) { one.alpha = a; return 1; }
 static int s_cut(SmsObject, const saw::Cut* c) { c ? one.cuts++ : one.whole++; return 1; }
 static int s_anim(const char* n, float) { animCalls++; printf("  anim %s\n", n); return 1; }
 static int s_get(SmsPlayer* o) { *o = mario; return 1; }
+static int s_marioVel(const SmsVec3* v) { mario.velocity = *v; return 1; }
 static int s_pos(SmsObject, SmsVec3* o) { *o = one.p; return 1; }
 static int s_ground(const SmsVec3*, SmsGround* g) { g->floor = 0; return 1; }
 static int s_part(uint32_t, const SmsVec3*) { return 1; }
@@ -47,7 +48,7 @@ int main()
 	a->velocity = s_vel, a->set_velocity = s_setvel, a->flags = s_flags, a->set_flags = s_setflags, a->defeat = s_defeat, a->near = s_near, a->hit_size = s_size, a->set_model_scale = s_scale;
 	table[saw::AT_STILL / 8] = (void*)s_still, table[saw::AT_TURN / 8] = (void*)s_turn, table[saw::AT_ALPHA / 8] = (void*)s_alpha, table[saw::AT_CUT / 8] = (void*)s_cut;
 	ptable[saw::AT_ANIM / 8] = (void*)s_anim;
-	((SmsPlayerApi*)ptable)->get = s_get;
+	((SmsPlayerApi*)ptable)->get = s_get, ((SmsPlayerApi*)ptable)->set_velocity = s_marioVel;
 	SmsGameApi* g = (SmsGameApi*)gtable;
 	g->object_position = s_pos, g->ground = s_ground, g->particle = s_part;
 	SmsAudioApi* au = (SmsAudioApi*)atable;
@@ -80,7 +81,7 @@ int main()
 	assert(!one.defeats && !one.still && !one.cuts);
 	for (int air = 0; air < 2; air++) {
 		puts(air ? "a kick in the air" : "punches and a kick");
-		one = Enemy(), mario.on_ground = !air, f.toDefeat = 3, animCalls = 0;
+		one = Enemy(), mario.on_ground = !air, f.toDefeat = air ? 1 : 3, f.like64 = air, animCalls = 0;
 		eng.time += 10;
 		int gotB = 0;
 		for (int i = 0; i < 60; i++) {
@@ -101,5 +102,52 @@ int main()
 	pad.buttons      = SMS_PAD_B;
 	f.padRead(0, pad, true, false);
 	assert(pad.buttons & SMS_PAD_B);
+	puts("as in Super Mario 64: nobody there, B is the game's first, then a punch, a punch and a kick");
+	f.like64 = true, f.toDefeat = 1, animCalls = 0, eng.time += 5;
+	mario.on_ground = 1, mario.forward_speed = 0;
+	f.tick(0);
+	int gotB = 0;
+	for (int i = 0; i < 40; i++) {
+		eng.time += dt;
+		pad         = SmsPadStatus();
+		pad.buttons = (i % 6) < 2 && i < 18 ? SMS_PAD_B : 0;
+		f.padRead(0, pad, true, false);
+		if (i == 0) assert(pad.buttons & SMS_PAD_B);
+		if (i == 0) f.statusAsked(melee::kTakePose, true);
+		gotB += (pad.buttons & SMS_PAD_B) != 0;
+		f.tick(0);
+	}
+	printf("  anims %d, B to the game in %d ticks\n", animCalls, gotB);
+	assert(animCalls >= 3 && gotB == 2);
+	puts("one punch, how high it goes (gravity 0.15 a tick)");
+	one = Enemy(), one.p.z = 80, eng.time += 5;
+	float top = 0, y = 0;
+	for (int i = 0; i < 30; i++) {
+		eng.time += dt;
+		pad         = SmsPadStatus();
+		pad.buttons = i < 2 ? SMS_PAD_B : 0;
+		f.padRead(0, pad, true, false);
+		f.tick(0), f.flyingTick();
+		if (!one.defeats && one.v.y > 0)
+			y += one.v.y, one.v.y -= 0.15f, top = fmaxf(top, y);
+	}
+	printf("  %.0f units up, defeats %d\n", top, one.defeats);
+	assert(one.defeats == 1 && top > 5 && top < 50);
+	puts("running: the dive; carrying something: the game's; a jump kick once a jump");
+	one.p.z = 900, eng.time += 5;
+	auto press = [&](bool ground, float speed) {
+		eng.time += 2, f.tick(0), mario.on_ground = ground, mario.forward_speed = speed, mario.velocity = {0, 0, 0};
+		pad = SmsPadStatus(), f.padRead(0, pad, true, false);
+		pad.buttons = SMS_PAD_B, f.padRead(0, pad, true, false);
+		return (pad.buttons & SMS_PAD_B) != 0;
+	};
+	assert(press(true, 30) && press(false, 30));
+	assert(!press(false, 5) && mario.velocity.y == 10 && press(false, 5));
+	press(true, 0);
+	assert(!press(false, 5));
+	press(true, 0), f.statusAsked(melee::kTake, true);
+	assert(press(false, 5));
+	f.statusAsked(melee::kPut, true);
+	assert(!press(false, 5));
 	puts("ok");
 }

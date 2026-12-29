@@ -1,6 +1,10 @@
-// Punches and kicks (Allebale): B with an enemy right in front of Mario punches it, punches again, then kicks (the
-// kick alone in the air), instead of a dive; or a key of its own any time. His own animations (player->play_anim,
-// a game that has it). An enemy hit is knocked back; the hit that defeats it sends it flying first.
+// Punches and kicks (Allebale), as in Super Mario 64: B standing or walking slowly punches, punches again, then kicks,
+// anybody there or not; in the air, slower than a run, B is a jump kick, once a jump. Running, B is the game's dive as
+// ever, unless an enemy is right in front. The game's own B comes first: a talk, and what he can pick up (the punch
+// goes with the game's reach for something, TAKE_POSE, which still takes it). Or a key of its own any time. His own
+// animations (player->play_anim, a game that has it). An enemy hit is knocked back along the ground, one punch defeats
+// a small one (as there); it goes back a moment first. (Enemies fall very slowly, gravity 0.15 a tick: a small lift
+// goes high.)
 //
 // Told to other mods: "fludd-weapons.melee" (HitAt), for Brutal Mario.
 #pragma once
@@ -18,6 +22,9 @@ struct HitAt {
 };
 
 const uint32_t kSwing = 0x193A, kPunchHit = 0x1818, kKickHit = 0x181C; // MSD_SE_MA_FENCE_PUNCH, _KICK_ENEMY, _KICK_ENEMY_5
+// what he does: reaching for something, picking it up, throwing it, putting it down
+const uint32_t kTakePose = 0x384, kTake = 0x383, kPitch = 0x80000588, kPut = 0x80000387, kJumpThrow = 0x820008AB;
+const float kRun      = 15.0f; // the game's mDoJumpCatchSp: faster, B on the ground is a dive
 const uint32_t kStars = 0x39;                                          // PARTICLE_MS_M_AMIATTACK
 
 struct Fists {
@@ -28,7 +35,8 @@ struct Fists {
 	uint32_t hitEvent = 0;
 	// the menu's
 	bool on = true, byButton = true;
-	int toDefeat = 2;
+	bool like64 = true;     // B with nobody there too
+	int toDefeat = 1;
 	float push   = 1.0f;
 
 	struct Player {
@@ -38,6 +46,8 @@ struct Fists {
 		bool air = false, landed = false;
 		double began = -10, ended = -10;
 		int last = -1;          // the last one, for the next in the row
+		bool holds = false;     // something in his hands (statusAsked)
+		bool jumpKicked = false; // in this jump
 	};
 	Player ps[2];
 	struct Count {
@@ -107,9 +117,13 @@ struct Fists {
 		if (on && playing && (pressed || keyed)) {
 			SmsPlayer m;
 			SmsObject one[1];
-			if (mario(&m) && able(m)) {
+			if (mario(&m) && able(m) && !p.holds) {
 				const bool busy = p.blow >= 0 || eng->time - p.ended < 0.25;
-				if (keyed || (byButton && (busy || within(m, 130.0f, one, 1) > 0))) {
+				if (m.on_ground)
+					p.jumpKicked = false;
+				// in the air, slower than a run (the game's own bound for a dive from one): a jump kick, not a dive
+				const bool jumpKick = like64 && !m.on_ground && !p.jumpKicked && !(s.buttons & SMS_PAD_L) && m.forward_speed < kRun;
+				if (keyed || (byButton && ((busy && (m.on_ground || p.blow >= 0)) || jumpKick || within(m, 130.0f, one, 1) > 0))) {
 					if (pressed)
 						p.eaten = true;
 					if (p.blow >= 0)
@@ -123,12 +137,32 @@ struct Fists {
 			s.buttons &= (uint16_t)~SMS_PAD_B;
 	}
 
+	// Mario asks for a status (player 1's): his reach for something in front of him, B on the ground, is a punch too
+	void statusAsked(uint32_t to, bool playing)
+	{
+		Player& p = ps[0];
+		if (to == kTake)
+			p.holds = true;
+		else if (to == kPitch || to == kPut || to == kJumpThrow || (to & 0x20000u))
+			p.holds = false;
+		SmsPlayer m;
+		if (to != kTakePose || !on || !byButton || !like64 || !playing || p.holds || p.blow >= 0 || !mario(&m) || !able(m))
+			return;
+		start(0, m);
+	}
+
 	void start(int pl, const SmsPlayer& m)
 	{
 		Player& p = ps[pl & 1];
 		p.air     = !m.on_ground;
 		p.blow    = p.air ? 2 : (p.last < 0 || p.last >= 2 || eng->time - p.ended > 0.7) ? 0 : p.last + 1;
 		p.began = eng->time, p.landed = p.again = false;
+		if (p.air && !p.jumpKicked) { // up a little with it, as there
+			p.jumpKicked = true;
+			SmsVec3 v = m.velocity;
+			if (like64 && v.y < 10.0f && v.y > -12.0f)
+				v.y = 10.0f, api()->player->set_velocity(&v);
+		}
 		if (tools.anim) {
 			if (p.blow < 2)
 				tools.anim("fence_punch", 1.6f);
@@ -210,14 +244,14 @@ struct Fists {
 		c->last = eng->time, c->hits++;
 		const bool last  = c->hits >= toDefeat;
 		const bool walks = (api()->actor->flags(o) & SMS_ACTOR_FLAG_WALKS) != 0;
-		shove(o, way, (last ? 34.0f : kick ? 24.0f : 13.0f) * push, last ? 24.0f : kick ? 14.0f : 0.0f, walks);
+		shove(o, way, (last ? 36.0f : kick ? 24.0f : 13.0f) * push, last ? (kick ? 5.0f : 3.5f) : kick ? 2.0f : 0.0f, walks);
 		if (!last)
 			return;
 		c->o = 0, c->hits = 0;
 		api()->core->log(eng->mod, SMS_LOG_INFO, "an enemy defeated by a %s", kick ? "kick" : "punch");
 		if (walks && push > 0.0f) {
 			Flying f;
-			f.o = o, f.at = eng->time + 0.28, f.player = pl;
+			f.o = o, f.at = eng->time + 0.3, f.player = pl;
 			flying.push_back(f);
 		} else
 			defeat(o);

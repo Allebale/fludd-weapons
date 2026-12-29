@@ -1069,8 +1069,9 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
 		preset.optionNumber("chainsaw_volume", "Chainsaw volume (percent)", 100, 0, 200, 10);
 		preset.optionBool("melee", "Mario can punch and kick enemies", true);
-		preset.optionBool("melee_button", "B punches and kicks when an enemy is right in front of Mario", true);
-		preset.optionNumber("melee_defeat", "Punches and kicks to defeat an enemy", 2, 1, 10, 1);
+		preset.optionBool("melee_button", "B punches and kicks", true);
+		preset.optionBool("melee_64", "B punches and kicks as in Super Mario 64, with no enemy there too", true);
+		preset.optionNumber("melee_defeat", "Punches and kicks to defeat an enemy", 1, 1, 10, 1);
 		preset.optionNumber("melee_push", "Punch and kick push (percent)", 100, 0, 400, 10);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
 		preset.optionBool("third_person_models", "Weapon packs in place of FLUDD in third person", true);
@@ -1554,7 +1555,8 @@ struct FluddWeapons : sms::Mod {
 			chainsaw.volume  = (float)setting("chainsaw_volume", 100) / 100.0f;
 			fists.on         = setting("melee", 1) != 0;
 			fists.byButton   = setting("melee_button", 1) != 0;
-			fists.toDefeat   = setting("melee_defeat", 2);
+			fists.like64     = setting("melee_64", 1) != 0;
+			fists.toDefeat   = setting("melee_defeat", 1);
 			fists.push       = (float)setting("melee_push", 100) / 100.0f;
 			chainsaw.halves(t.dt);
 			fists.flyingTick();
@@ -1634,6 +1636,9 @@ struct FluddWeapons : sms::Mod {
 				gp.tick(dt, kinds, held);
 			}
 		});
+		on<SmsEvPlayerStatus>(SMS_EV_PLAYER_STATUS, [this](SmsEvPlayerStatus& e) {
+			fists.statusAsked(e.to, !e.forced && canFire() && !onCoaster && ownShots());
+		}, SMS_PRIORITY_MONITOR);
 		// a player's FLUDD about to spray while a weapon of this mod's fires: none of its own stream
 		on<SmsEvWaterEmit>(SMS_EV_WATER_EMIT, [this](SmsEvWaterEmit& e) -> int {
 			if (!ownShots() || e.player < 0 || e.player >= players())
