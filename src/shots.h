@@ -15,7 +15,7 @@ namespace shots {
 #define SHOTS_HAS(t, T, f) ((t) && (t)->size >= offsetof(T, f) + sizeof(void*) && (t)->f)
 
 // the weapons (as the menu's ids)
-enum { NORMAL = 0, RIFLE = 2, BAZOOKA = 3, SMG = 4, WEAPONS = 5 };
+enum { NORMAL = 0, SHOTGUN = 1, RIFLE = 2, BAZOOKA = 3, SMG = 4, WEAPONS = 5 };
 const int PIECES = 7; // a drop's tag: the pieces of a popped enemy (they hit nothing)
 const char* const kNames[WEAPONS] = {"FLUDD", "shotgun", "rifle", "bazooka", "submachine gun"};
 
@@ -72,7 +72,7 @@ struct Weapon {
 };
 const Weapon kDefaults[WEAPONS] = {
 	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false},
-	{8, 1.0f, 0.7f, 1.25f, 1.2f, 0.12f, 1.0f, 24, 6.0f, 16.0f, 0.0f, 2, 0, 0.7f, false},
+	{7, 4.0f, 0.7f, 2.2f, 3.0f, 0.075f, 1.0f, 24, 8.0f, 20.0f, 0.0f, 1, 0, 0.9f, true},     // shotgun: its pellets spread
 	{1, 4.0f, 0.7f, 3.5f, 5.0f, 0.0f, 1.0f, 24, 6.0f, 16.0f, 0.0f, 2, 0, 0.7f, true},       // rifle: one big blob
 	{1, 1.8f, 1.4f, 4.0f, 3.0f, 0.0f, 5.0f, 60, 16.0f, 34.0f, 38.0f, 1, 550.0f, 1.0f, true}, // bazooka
 	{1, 4.0f, 0.7f, 3.5f, 5.0f, 0.0f, 0.15f, 24, 2.0f, 8.0f, 0.0f, 2, 0, 0.3f, true},       // submachine gun
@@ -103,6 +103,8 @@ struct Settings {
 	bool aimDown;      // third person rocket jump: the pack's gun turned down behind him, shots straight down
 	bool enemySafe;  // the rocket jump key held: a burst that hits an enemy costs Mario no health
 	float viewRange;      // long range: how much further enemies are seen (1 the game's own)
+	int pellets;          // the shotgun's (0: its own number)
+	float spread;         // and how wide they go, times its own
 };
 
 const float kHitWindow   = 4.0f;     // seconds: shots counted together towards a defeat
@@ -486,7 +488,7 @@ struct Engine {
 		if (k.straight) {
 			V at;
 			// (the Submachine gun's range its setting's: s.range times its 30 metres)
-			const float reachNow = weapon == SMG ? kSmgReach * (s.range > 0.05f ? s.range : 1.0f) : kRifleReach * (s.range < 1.0f ? s.range : 1.0f);
+			const float reachNow = weapon == SMG || weapon == SHOTGUN ? kSmgReach * (s.range > 0.05f ? s.range : 1.0f) : kRifleReach * (s.range < 1.0f ? s.range : 1.0f);
 			SmsObject e = 0;
 			if (down) { // the ground below the muzzle
 				at = from + way * 2000.0f;
@@ -516,7 +518,7 @@ struct Engine {
 				st->reachTo = l + 2000.0f;
 			// what it was aimed at, hit (the bazooka: burst at) as the shot gets there, so it is not missed
 			// (Shadow Mario, Proto Piranha: always, their drops' hit areas are small)
-			st->target  = e && (l > 3000.0f || weapon == RIFLE || weapon == BAZOOKA || kindOf(e) != SMS_KIND_SMALL_ENEMY) ? e : 0;
+			st->target  = e && (l > 3000.0f || weapon == RIFLE || weapon == SHOTGUN || weapon == BAZOOKA || kindOf(e) != SMS_KIND_SMALL_ENEMY) ? e : 0;
 			st->weapon  = weapon;
 			st->player  = player;
 			st->until   = time + 7.0 * (k.every > 0.1f ? k.every : 0.1f);
@@ -544,12 +546,12 @@ struct Engine {
 		out.attack      = d.attack > 0 && d.attack < 256 ? d.attack : 1;
 		out.tag         = tag;
 		out.flags       = 0x40;
-		const bool gun  = guns && (weapon == RIFLE || weapon == SMG || weapon == BAZOOKA);
+		const bool gun  = guns && (weapon == RIFLE || weapon == SHOTGUN || weapon == SMG || weapon == BAZOOKA);
 		out.unseen      = gun ? 1 : 0; // bullets and rockets (Brutal Mario's guns): no water seen
 		out.player      = player;
 		int made        = 0;
 		for (int i = 0; i < k.drops; i++) {
-			const V dir = scatter(way, k.spread);
+			const V dir = weapon == SHOTGUN && i == 0 ? way : scatter(way, k.spread); // (one always where it is aimed)
 			if (st && st->laneCount < kMostLanes)
 				st->lanes[st->laneCount++] = dir; // each drop's own way, kept straight
 			out.velocity = (dir * (pow * (1.0f - 0.05f * (float)i))).s();
@@ -571,7 +573,7 @@ struct Engine {
 					startTracer(from, st->lanes[i], far, weapon == RIFLE);
 			}
 		if (gun)
-			startFlash(sighted ? players[player & 1].sightFrom : from, weapon == BAZOOKA ? 2.0f : weapon == RIFLE ? 1.4f : 1.0f);
+			startFlash(sighted ? players[player & 1].sightFrom : from, weapon == BAZOOKA || weapon == SHOTGUN ? 2.0f : weapon == RIFLE ? 1.4f : 1.0f);
 		if (weapon == BAZOOKA && s.look == 0 && !gun) { // its shot seen flying as a streak of water behind it (only to look at)
 			SmsWaterDrop v = out;
 			v.tag          = tagOf(player, PIECES, nextShot++);
@@ -587,7 +589,7 @@ struct Engine {
 		if (h && h->size >= offsetof(SmsHeldFluddApi, kick) + sizeof(void*) && h->kick)
 			h->kick(k.kick);
 		pl.soundUntil = time + (weapon == BAZOOKA ? 0.45 : weapon == SMG ? 0.1 : 0.3);
-		if (brutal && ((weapon == RIFLE && playClip(rifleClip, 1.0f)) || (weapon == SMG && playSmg(k.every))))
+		if (brutal && ((weapon == RIFLE && playClip(rifleClip, 1.0f)) || (weapon == SHOTGUN && playShotgun()) || (weapon == SMG && playSmg(k.every))))
 			pl.soundUntil = time; // Brutal Mario's gunshot, not the spray's sound
 		pl.shotAt     = time;
 		pl.shotWeapon = weapon;
@@ -634,7 +636,7 @@ struct Engine {
 				continue;
 			if (d.landed) { // on the ground or a wall: a rifle's or submachine gun's washes more goop off, once
 				const int w = tagWeapon(d.tag);
-				if ((w == RIFLE || w == SMG) && curSettings(w).goop > 1.0f) {
+				if ((w == RIFLE || w == SMG || w == SHOTGUN) && curSettings(w).goop > 1.0f) {
 					api->game->clean_goop(&d.position, d.clean * curSettings(w).goop);
 					d.tag = 0; // (no longer this mod's: it has hit what it will)
 					api->water->set(i, &d);
@@ -927,12 +929,12 @@ struct Engine {
 			const float n     = floorf(1.0f / every + 0.5f);
 			return n > 1.0f ? n : 1.0f;
 		}
-		return weapon == RIFLE || weapon == BAZOOKA ? 1.0f : 0.0f;
+		return weapon == RIFLE || weapon == SHOTGUN || weapon == BAZOOKA ? 1.0f : 0.0f;
 	}
-	static float chompShots(int weapon) { return weapon == RIFLE ? 3.0f : weapon == BAZOOKA ? 1.0f : weapon == SMG ? 42.0f : 0.0f; }
+	static float chompShots(int weapon) { return weapon == RIFLE || weapon == SHOTGUN ? 3.0f : weapon == BAZOOKA ? 1.0f : weapon == SMG ? 42.0f : 0.0f; }
 	// a character's goop each shot washes (thousandths): FLUDD's own bursts' worth
-	static int washOf(int weapon) { return weapon == RIFLE ? 500 : weapon == BAZOOKA ? 1000 : weapon == SMG ? 24 : 0; }
-	static float shadowShare(int weapon) { return weapon == RIFLE ? 0.34f : weapon == BAZOOKA ? 0.5f : weapon == SMG ? 0.1f : 0.0f; }
+	static int washOf(int weapon) { return weapon == RIFLE || weapon == SHOTGUN ? 500 : weapon == BAZOOKA ? 1000 : weapon == SMG ? 24 : 0; }
+	static float shadowShare(int weapon) { return weapon == RIFLE || weapon == SHOTGUN ? 0.34f : weapon == BAZOOKA ? 0.5f : weapon == SMG ? 0.1f : 0.0f; }
 
 	// Shadow Mario wetted by a shot: the weapon's share of his water (the game took one itself)
 	void shadowHit(SmsObject o, int weapon, uint32_t shot, bool gameCounted)
@@ -1032,7 +1034,7 @@ struct Engine {
 			api->core->log(mod, SMS_LOG_INFO, "Proto Piranha hit in the mouth by the %s", kNames[weapon]);
 			return;
 		}
-		bool wake = weapon == BAZOOKA;
+		bool wake = weapon == BAZOOKA || weapon == SHOTGUN;
 		if (weapon == RIFLE) {
 			if (pileOf != o || time - pileAt > 5.0)
 				pileHits = 0;
@@ -1058,7 +1060,7 @@ struct Engine {
 			return;
 		if (kd == SMS_KIND_EELY_MOUTH_TOOTH)
 			toothHit(o, weapon, shot, false);
-		else if (kd == SMS_KIND_PHANTAMANTA && (weapon == RIFLE || weapon == BAZOOKA)) {
+		else if (kd == SMS_KIND_PHANTAMANTA && (weapon == RIFLE || weapon == SHOTGUN || weapon == BAZOOKA)) {
 			if (meter(o, &m) && m.open && m.left > 1) { // the game's own hit (now) its last
 				setMeter(o, 1, false);
 				api->core->log(mod, SMS_LOG_INFO, "Phantamanta finished by the %s", kNames[weapon]);
@@ -1083,12 +1085,12 @@ struct Engine {
 		} else if (kd == SMS_KIND_HIDING_PICTURE && result && meter(o, &m) && m.open) {
 			// a weapon's few drops each wash as much as a moment of FLUDD's stream (the bazooka's at once)
 			if (weapon != BAZOOKA || !s.keepPictures)
-				setMeter(o, weapon == BAZOOKA ? 0 : m.left - (weapon == RIFLE ? 120 : 15), false);
+				setMeter(o, weapon == BAZOOKA ? 0 : m.left - (weapon == RIFLE ? 120 : weapon == SHOTGUN ? 25 : 15), false);
 		} else if (kd == SMS_KIND_SHADOW_MARIO && cur(weapon).burst <= 0.0f) {
 			shadowHit(o, weapon, shot, true);
 		} else if (s.bosses && kd == SMS_KIND_PETEY_PIRANHA && meter(o, &m)) {
 			if (before == owner && m.left < beforeLeft) { // the drop counted in his mouth fills him more
-				const int add = weapon == BAZOOKA ? m.most : weapon == RIFLE ? m.most / 4 : weapon == SMG ? m.most / 24 : 0;
+				const int add = weapon == BAZOOKA ? m.most : weapon == RIFLE ? m.most / 4 : weapon == SMG || weapon == SHOTGUN ? m.most / 24 : 0;
 				setMeter(o, m.left - add, false);
 				api->core->log(mod, SMS_LOG_INFO, "Petey Piranha filled by the %s: %d of %d", kNames[weapon],
 				               m.most - (m.left - add > 0 ? m.left - add : 0), m.most);
@@ -1232,7 +1234,7 @@ struct Engine {
 	// Brutal Mario loaded (it says so each tick): the Rifle and Bazooka defeat in one hit (fludd_weapons.cpp),
 	// and the guns have its sounds (mod/sounds/*.raw: 16-bit mono at 32000 a second, through audio->play_clip)
 	bool brutal = false;
-	std::vector<int16_t> rifleClip, smgClip, rocketClip;
+	std::vector<int16_t> rifleClip, smgClip, rocketClip, shotgunClip;
 	bool clipsTried = false;
 	void loadClips()
 	{
@@ -1249,7 +1251,7 @@ struct Engine {
 				fclose(f);
 			}
 		};
-		load("rifle.raw", rifleClip), load("smg.raw", smgClip), load("rocket_explosion.raw", rocketClip);
+		load("rifle.raw", rifleClip), load("shotgun.raw", shotgunClip), load("smg.raw", smgClip), load("rocket_explosion.raw", rocketClip);
 	}
 	bool playClip(const std::vector<int16_t>& c, float volume)
 	{
@@ -1259,6 +1261,8 @@ struct Engine {
 			return false;
 		return api->audio->play_clip(&c[0], (int)c.size(), 32000, volume * brutalVolume / 100.0f) != 0;
 	}
+	// the Shotgun's own recording when there is one (mod/sounds/shotgun.raw), else the Rifle's
+	bool playShotgun() { return playClip(shotgunClip, 1.0f) || playClip(rifleClip, 1.0f); }
 	// the Submachine gun's: a slice of its recording (a burst of fire) each shot, as long as the time to the next
 	// one, going on through it and round again, so it sounds while the trigger is held and stops when let go
 	size_t smgAt = 0;
@@ -2214,7 +2218,7 @@ struct Engine {
 	{
 		if (leaveBe && leaveBe(leaveCtx, e))
 			return;
-		if ((weapon == BAZOOKA || weapon == RIFLE) && breakFrozen && breakFrozen(breakCtx, e))
+		if ((weapon == BAZOOKA || weapon == RIFLE || weapon == SHOTGUN) && breakFrozen && breakFrozen(breakCtx, e))
 			return;
 		Shooter by(*this, player);
 		const uint32_t f = api->actor->flags(e);
@@ -2311,7 +2315,7 @@ struct Engine {
 			api->core->log(mod, SMS_LOG_DEBUG, "an enemy hit by the %s, %d of %d", kNames[weapon], h->hits, k.toDefeat);
 		// Brutal Mario: the Submachine gun's and the Rifle's kills are corpses it rolls about, bursting after its
 		// setting's seconds (it defeats them then); the Rifle's have their top blown off
-		if (h->hits >= k.toDefeat && (weapon == SMG || weapon == RIFLE) && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
+		if (h->hits >= k.toDefeat && (weapon == SMG || weapon == RIFLE || weapon == SHOTGUN) && brutal && brutalCorpses && corpseEvent && shotAt(e, dx, dz, weapon, sa)) {
 			if (weapon == RIFLE) {
 				if (players[player & 1].rifleAim == e)
 					sa.at = players[player & 1].rifleAt.s(); // (where the aim met it)
@@ -2605,8 +2609,12 @@ struct Engine {
 		w.toDefeat = s.toDefeat >= 1 ? s.toDefeat : 1;
 		w.water    = s.water >= 0 ? s.water : 0;
 		w.burst    = d.burst * (s.burst > 0.1f ? s.burst : 0.1f);
+		if (weapon == SHOTGUN) {
+			w.drops  = s.pellets >= 1 ? (s.pellets < kMostLanes ? s.pellets : kMostLanes) : d.drops;
+			w.spread = d.spread * (s.spread >= 0.0f ? s.spread : 1.0f);
+		}
 		nowSettings[weapon] = s;
-		if (weapon != RIFLE && weapon != SMG)
+		if (weapon != RIFLE && weapon != SMG && weapon != SHOTGUN)
 			nowSettings[weapon].hitSize = 1.0f;
 	}
 };

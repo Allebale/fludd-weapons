@@ -52,14 +52,15 @@ bool has(const SmsHeldFluddApi* h, size_t end) { return h && h->size >= end; }
 #define HELD_HAS(h, field) has(h, offsetof(SmsHeldFluddApi, field) + sizeof(void*))
 
 const char* const kWeaponNames[] = {"FLUDD", "Rifle", "Submachine gun", "Bazooka", "Fire goop", "Electric goop", "Black goop", "Ice goop",
-                                    "Portal gun", "Chainsaw"};
+                                    "Portal gun", "Chainsaw", "Shotgun"};
 const int kWeaponIds[]           = {W_NORMAL, W_RIFLE, W_SMG, W_BAZOOKA, W_FIRE_GOOP,
-                                    W_ELECTRIC_GOOP, W_BLACK_GOOP, W_ICE_GOOP, W_PORTAL, W_CHAINSAW};
-const int kWeaponCount           = 10;
+                                    W_ELECTRIC_GOOP, W_BLACK_GOOP, W_ICE_GOOP, W_PORTAL, W_CHAINSAW, W_SHOTGUN};
+const int kWeaponCount           = 11;
+const int kOrder[kWeaponCount]   = {0, 1, 2, 10, 3, 4, 5, 6, 7, 8, 9}; // D-pad right's order (their numbers are in the settings' names)
 // the keyboard keys a weapon can be chosen with (the menu's choices after None)
-const char* const kNumberKeys[]   = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
-const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 8, 2, 9, 10}; // each weapon's key (the menu's choice: 1..9, 10 for 0)
-const char* const kKeyChoices[]   = {"None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
+const char* const kNumberKeys[]   = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"};
+const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 8, 2, 9, 10, 11}; // each weapon's key (the menu's choice: 1..9, 10 for 0, 11 the key after it)
+const char* const kKeyChoices[]   = {"None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "The key after 0"};
 // the goop weapons: FLUDD's own stream, as fire or electric goop (R left to the game)
 bool isGoop(int w) { return w == W_FIRE_GOOP || w == W_ELECTRIC_GOOP || w == W_BLACK_GOOP || w == W_ICE_GOOP; }
 
@@ -130,12 +131,13 @@ struct FluddWeapons : sms::Mod {
 	saw::Chainsaw chainsaw;
 	melee::Fists fists; // punches and kicks
 	others::Others others; // other mods' own enemies in the way of the shots, the bursts and the goop
-	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
+	SmsMesh held[wmodels::GUNS] = {}, pack[wmodels::GUNS] = {}, packGun[wmodels::GUNS] = {}; // the weapons' models (api->models)
 	SmsMesh sightMesh = 0, sightBare = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
 	// blood on them as on Mario (Brutal Mario's brutal-mario.blood_on_mario: its colour and how much): copies of
 	// the models with it, made again when it changes enough
 	uint32_t bloodWant = 0, bloodMade = 0;
-	SmsMesh bloodyHeld[3] = {}, bloodyPack[3] = {}, bloodyPackGun[3] = {}, bloodySmg = 0;
+	SmsMesh bloodyHeld[wmodels::GUNS] = {}, bloodyPack[wmodels::GUNS] = {}, bloodyPackGun[wmodels::GUNS] = {}, bloodySmg = 0;
+	SmsMesh pump[2] = {}, bloodyPump[2] = {}, shell = 0; // the Shotgun's pump (held, the pack's) and its spent shell
 	SmsMesh bloody(SmsMesh plain, SmsMesh bloodyOne) { return bloodMade && bloodyOne ? bloodyOne : plain; }
 	void makeBloody()
 	{
@@ -144,16 +146,22 @@ struct FluddWeapons : sms::Mod {
 		if (want == bloodMade)
 			return;
 		const SmsApi& a = api();
-		SmsMesh* all[10] = {&bloodyHeld[0], &bloodyHeld[1], &bloodyHeld[2], &bloodyPack[0], &bloodyPack[1], &bloodyPack[2],
-		                    &bloodyPackGun[0], &bloodyPackGun[1], &bloodyPackGun[2], &bloodySmg};
-		for (int i = 0; i < 10; i++)
+		std::vector<SmsMesh*> all;
+		for (int i = 0; i < wmodels::GUNS; i++)
+			all.push_back(&bloodyHeld[i]), all.push_back(&bloodyPack[i]), all.push_back(&bloodyPackGun[i]);
+		all.push_back(&bloodySmg), all.push_back(&bloodyPump[0]), all.push_back(&bloodyPump[1]);
+		for (size_t i = 0; i < all.size(); i++)
 			if (*all[i])
 				a.models->destroy(handle(), *all[i]), *all[i] = 0;
 		bloodMade = want;
 		if (!(want & 0xFF))
 			return;
 		const uint32_t c = bloodWant;
-		for (int i = 0; i < 3; i++) {
+		for (int i = 0; i < 2; i++) {
+			const std::vector<SmsCorner> v = wmodels::bloodied(wmodels::cornersOf(wmodels::kPump[i]), c);
+			bloodyPump[i] = a.models->create(handle(), v.data(), (int)v.size());
+		}
+		for (int i = 0; i < wmodels::GUNS; i++) {
 			std::vector<SmsCorner> v = wmodels::bloodied(wmodels::cornersOf(wmodels::kHeld[i]), c);
 			bloodyHeld[i] = a.models->create(handle(), v.data(), (int)v.size());
 			v = wmodels::bloodied(wmodels::cornersOf(wmodels::kPack[i]), c);
@@ -209,7 +217,8 @@ struct FluddWeapons : sms::Mod {
 	}
 	// the shots this mod fires itself (a game with api->water and api->actor); else the game's own
 	bool ownShots() const { return eng.ready(); }
-	static bool shotWeapon(int w) { return w == W_RIFLE || w == W_SMG || w == W_BAZOOKA; }
+	static bool shotWeapon(int w) { return w == W_RIFLE || w == W_SMG || w == W_SHOTGUN || w == W_BAZOOKA; }
+	static bool zoomWeapon(int w) { return w == W_RIFLE || w == W_SMG || w == W_SHOTGUN; }
 
 	// Each player's (co-op: two, each with their own controller; alone, the first)
 	struct Player {
@@ -393,7 +402,7 @@ struct FluddWeapons : sms::Mod {
 			char key[32];
 			snprintf(key, sizeof key, "weapon_key_%d", w);
 			const int k  = setting(key, kKeyDefaults[w]); // 0 none, 1..9 the keys 1 to 9, 10 the key 0
-			const int sc = k > 0 && k <= 10 ? input().key_from_name(kNumberKeys[k - 1]) : 0;
+			const int sc = k > 0 && k <= 11 ? input().key_from_name(kNumberKeys[k - 1]) : 0;
 			const bool down = sc > 0 && input().key_down(sc);
 			if (down && !numberWasDown[w] && allowed(w))
 				byKey = w;
@@ -405,7 +414,10 @@ struct FluddWeapons : sms::Mod {
 			weapon = byKey;
 		else
 			for (int n = 0; n < kWeaponCount; n++) { // the next one on (those turned off skipped)
-				weapon = (weapon + (newRight ? 1 : kWeaponCount - 1)) % kWeaponCount;
+				int at = 0;
+				while (at < kWeaponCount - 1 && kOrder[at] != weapon)
+					at++;
+				weapon = kOrder[(at + (newRight ? 1 : kWeaponCount - 1)) % kWeaponCount];
 				if (allowed(weapon))
 					break;
 			}
@@ -420,13 +432,13 @@ struct FluddWeapons : sms::Mod {
 	bool canZoom() const
 	{
 		const SmsHeldFluddState s = state();
-		return setting("weapons", 1) && (chosen() == W_RIFLE || chosen() == W_SMG) && s.first_person && s.held;
+		return setting("weapons", 1) && zoomWeapon(chosen()) && s.first_person && s.held;
 	}
 	// the right mouse button (player 1's) zooms the Rifle and the Submachine gun while it is held
 	bool aimHeld() const
 	{
 		return cur == 0 && mouseRight > 0 && api().input && api().input->key_down(mouseRight) &&
-		       (chosen() == W_RIFLE || chosen() == W_SMG) && setting("mouse_zoom", 1);
+		       zoomWeapon(chosen()) && setting("mouse_zoom", 1);
 	}
 	// the right mouse button held with the Bazooka (in third person): first person while it is held
 	void bazookaFirstPerson()
@@ -481,7 +493,7 @@ struct FluddWeapons : sms::Mod {
 			info("rifle zoom off, back to third person");
 			return;
 		}
-		if (!fp && (chosen() == W_RIFLE || chosen() == W_SMG) && thirdPersonWeapons() && weaponNow() == chosen()) {
+		if (!fp && zoomWeapon(chosen()) && thirdPersonWeapons() && weaponNow() == chosen()) {
 			zoomed = zoomFromThird = true; // into first person for it
 			sawFirst = false;
 			zoomedAt = core().time();
@@ -691,6 +703,61 @@ struct FluddWeapons : sms::Mod {
 			a.models->hide_fludd(pl, hide);
 	}
 
+	// ---- the Shotgun: after each shot its pump goes back (the spent shell out of its right side) and forward again
+	static void times(const float a[3][4], const float b[3][4], float out[3][4])
+	{
+		for (int r = 0; r < 3; r++)
+			for (int c = 0; c < 4; c++)
+				out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c] + (c == 3 ? a[r][3] : 0.0f);
+	}
+	// seconds since this player's last Shotgun shot (-1 none), and how quick its pumping is (a quick fire rate's quicker)
+	float sinceShotgun(int pl, float* quick) const
+	{
+		const shots::Engine::Player& ep = eng.players[pl & 1];
+		const float every = eng.cur(shots::SHOTGUN).every;
+		*quick = every < 0.9f ? (every > 0.1f ? every : 0.1f) / 0.9f : 1.0f;
+		return ep.shotWeapon == shots::SHOTGUN && ep.shotAt > 0 ? (float)(eng.time - ep.shotAt) : -1.0f;
+	}
+	static float smooth(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+	// how far back the pump is: 0 forward, 1 back
+	float pumped(int pl) const
+	{
+		float q;
+		const float t = sinceShotgun(pl, &q);
+		return t < 0 || t > 0.8f * q ? 0.0f : smooth((t / q - 0.28f) / 0.14f) - smooth((t / q - 0.50f) / 0.17f);
+	}
+	void drawShell(int pl, int frame, const float gun[3][4])
+	{
+		float q;
+		const float t = sinceShotgun(pl, &q) - 0.42f * q;
+		if (t < 0 || t > 0.7f || !shell)
+			return;
+		const float a = t * 14.0f, c = cosf(a), s = sinf(a); // out to the right and up, turning over, falling
+		const float at[3][4] = {{c, -s, 0, 0.13f + 2.0f * t}, {s, c, 0, -0.22f - 0.6f * t}, {0, 0, 1, 0.06f + 1.5f * t - 4.5f * t * t}};
+		float m[3][4];
+		times(gun, at, m);
+		api().models->draw(shell, frame, pl, m);
+	}
+	void drawHeldShotgun(int pl, const float place[3][4])
+	{
+		float q;
+		const float t = sinceShotgun(pl, &q), p = pumped(pl);
+		const float ph   = t >= 0 && t < 0.3f ? t / 0.3f : 1.0f;
+		const float kick = (1 - ph) * (1 - ph);
+		// thrown back and up by the shot; the muzzle lifted and the gun rolled a little as it is pumped
+		const float up = 0.07f * kick + 0.10f * p, roll = -0.10f * p, py = -0.4f; // (turned about its receiver)
+		const float c = cosf(up), s = sinf(up), cr = cosf(roll), sr = sinf(roll);
+		const float tilt[3][4] = {{1, 0, 0, 0}, {0, c, -s, py - c * py - 0.28f * kick - 0.05f * p}, {0, s, c, -s * py - 0.03f * p}};
+		const float turn[3][4] = {{cr, 0, sr, 0}, {0, 1, 0, 0}, {-sr, 0, cr, 0}};
+		const float slid[3][4] = {{1, 0, 0, 0}, {0, 1, 0, -wmodels::kPumpBack * p}, {0, 0, 1, 0}};
+		float a[3][4], gun[3][4], pm[3][4];
+		times(place, tilt, a), times(a, turn, gun), times(gun, slid, pm);
+		const SmsModelApi* m = api().models;
+		m->draw(bloody(held[3], bloodyHeld[3]), SMS_FRAME_HELD, pl, gun);
+		m->draw(bloody(pump[0], bloodyPump[0]), SMS_FRAME_HELD, pl, pm);
+		drawShell(pl, SMS_FRAME_HELD, gun);
+	}
+
 	void drawModels(int pl, int w, const SmsHeldFluddState& s)
 	{
 		const SmsApi& a = api();
@@ -698,7 +765,10 @@ struct FluddWeapons : sms::Mod {
 			return;
 		if (!modelsMade) {
 			modelsMade = true;
-			for (int i = 0; i < 3; i++) {
+			for (int i = 0; i < 2; i++)
+				pump[i] = wmodels::make(a.models, handle(), wmodels::kPump[i]);
+			shell = wmodels::make(a.models, handle(), wmodels::kShell);
+			for (int i = 0; i < wmodels::GUNS; i++) {
 				held[i]    = wmodels::make(a.models, handle(), wmodels::kHeld[i]);
 				pack[i]    = wmodels::make(a.models, handle(), wmodels::kPack[i]);
 				packGun[i] = wmodels::make(a.models, handle(), wmodels::kPackGun[i]);
@@ -712,7 +782,7 @@ struct FluddWeapons : sms::Mod {
 			drawChainsaw(pl, s);
 			return;
 		}
-		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : -1;
+		const int which = w == W_RIFLE ? 0 : w == W_BAZOOKA ? 1 : w == W_SMG ? 2 : w == W_SHOTGUN ? 3 : -1;
 		if (which < 0)
 			return;
 		makeBloody();
@@ -732,7 +802,10 @@ struct FluddWeapons : sms::Mod {
 			hide |= 1 << SMS_FRAME_HELD;
 			if (!climbing && !dead) {
 				const float k = wmodels::kHeldScale[which];
-				const float place[3][4] = {{k, 0, 0, 0}, {0, k, 0, wmodels::kHeldAhead[which] - wmodels::kHeldMuzzle[which] * k}, {0, 0, k, 0}};
+				float place[3][4] = {{k, 0, 0, 0}, {0, k, 0, wmodels::kHeldAhead[which] - wmodels::kHeldMuzzle[which] * k}, {0, 0, k, 0}};
+				if (which == 3)
+					drawHeldShotgun(pl, place);
+				else {
 				const bool sighted = which == 2 && P().zoomed && setting("smg_sight", 1) && sightMesh;
 				const bool withSight = which == 2 && setting("smg_sight", 1) && sightMesh && smgNoHandle;
 				if (!(sighted && sightUp(pl))) // zoomed through the sight: the gun out of sight, the sight in the middle
@@ -746,6 +819,7 @@ struct FluddWeapons : sms::Mod {
 						on[r][3] = place[r][1] * my + place[r][2] * mz + place[r][3];
 					}
 					a.models->draw(sightMesh, SMS_FRAME_HELD, pl, on);
+				}
 				}
 			}
 		}
@@ -762,7 +836,7 @@ struct FluddWeapons : sms::Mod {
 				for (int c = 0; c < 3; c++)
 					off[c] = L[0][c] * pw[0] + L[1][c] * pw[1] + L[2][c] * pw[2];
 				const shots::Engine::Player& ep = eng.players[pl & 1];
-				const float len  = ep.shotWeapon == shots::BAZOOKA ? 0.5f : ep.shotWeapon == shots::SMG ? 0.12f : 0.35f;
+				const float len  = ep.shotWeapon == shots::BAZOOKA ? 0.5f : ep.shotWeapon == shots::SHOTGUN ? 0.4f : ep.shotWeapon == shots::SMG ? 0.12f : 0.35f;
 				const float t    = (float)(eng.time - ep.shotAt);
 				const float ph   = t >= 0.0f && t < len ? t / len : -1.0f;
 				const float kick = ph >= 0.0f ? (1.0f - ph) * (1.0f - ph) : 0.0f;
@@ -785,6 +859,16 @@ struct FluddWeapons : sms::Mod {
 				                           {0, c, -sn, off[1] + py - (c * py - sn * pz) - back - py},
 				                           {0, sn, c, off[2] + pz - (sn * py + c * pz) - pz}};
 				a.models->draw(bloody(packGun[which], bloodyPackGun[which]), SMS_FRAME_BACK_LEVEL, pl, place);
+				if (which == 3) { // its pump sliding, and the spent shell thrown out
+					const float k = wmodels::kPackK;
+					const float slid[3][4] = {{1, 0, 0, 0}, {0, 1, 0, -wmodels::kPumpBack * k * pumped(pl)}, {0, 0, 1, 0}};
+					const float gun[3][4]  = {{k, 0, 0, 0}, {0, k, 0, wmodels::kPackY}, {0, 0, k, wmodels::kPackZ}};
+					float at[3][4];
+					times(place, slid, at);
+					a.models->draw(bloody(pump[1], bloodyPump[1]), SMS_FRAME_BACK_LEVEL, pl, at);
+					times(place, gun, at);
+					drawShell(pl, SMS_FRAME_BACK_LEVEL, at);
+				}
 				// its muzzle in the world (the shots start there), and where Mario was then
 				const float* mz = wmodels::kPackGunMuzzleAt[which];
 				float g[3];
@@ -890,7 +974,7 @@ struct FluddWeapons : sms::Mod {
 		s.defeat = eng.brutal || setting("weapons_defeat", 1) != 0; // (Brutal Mario: shots always defeat)
 		s.third  = setting("third_person_weapons", 1) != 0;
 		s.inView = inView;
-		const char* goopKey = w == W_RIFLE ? "rifle_goop" : w == W_SMG ? "smg_goop" : "bazooka_goop";
+		const char* goopKey = w == W_RIFLE ? "rifle_goop" : w == W_SMG ? "smg_goop" : w == W_SHOTGUN ? "shotgun_goop" : "bazooka_goop";
 		s.goop     = (float)setting(goopKey, w == W_BAZOOKA ? 900 : 100) / 100.0f;
 		s.goopArea = w == W_BAZOOKA ? (float)setting("bazooka_goop_area", 400) / 100.0f : 0.0f;
 		s.noClean  = w == W_BAZOOKA && muteKeysHeld();
@@ -914,6 +998,16 @@ struct FluddWeapons : sms::Mod {
 			s.water    = setting("smg_water", 16);
 			s.hitSize  = (float)setting("smg_hit", 110) / 100.0f;
 			s.dropSize = (float)setting("smg_blob", 20) / 100.0f;
+		} else if (w == W_SHOTGUN) {
+			s.every    = (float)setting("shotgun_rate", 10) / 10.0f;
+			s.range    = (float)setting("shotgun_range", 40) / 30.0f; // (metres, as the Submachine gun's)
+			s.push     = (float)setting("shotgun_push", 300) / 100.0f;
+			s.toDefeat = eng.brutal ? 1 : setting("shotgun_defeat", 1);
+			s.water    = setting("shotgun_water", 24);
+			s.hitSize  = (float)setting("shotgun_hit", 100) / 100.0f;
+			s.dropSize = (float)setting("shotgun_blob", 40) / 100.0f;
+			s.pellets  = setting("shotgun_pellets", 7);
+			s.spread   = (float)setting("shotgun_spread", 100) / 100.0f;
 		} else if (w == W_BAZOOKA) {
 			const bool down = !inView && thirdRocketDown();
 			const bool jump = inView ? rocketJumpOn() : down;
@@ -970,12 +1064,12 @@ struct FluddWeapons : sms::Mod {
 			const bool inView = s.first_person && s.held;
 			if (inView) {
 				flags = SMS_POSE_STILL;
-				hold  = (float)setting(w == W_RIFLE ? "rifle_distance" : w == W_SMG ? "smg_distance" : "bazooka_distance",
-				                       w == W_RIFLE ? 50 : w == W_SMG ? 45 : 55);
+				hold  = (float)setting(w == W_RIFLE ? "rifle_distance" : w == W_SMG ? "smg_distance" : w == W_SHOTGUN ? "shotgun_distance" : "bazooka_distance",
+				                       w == W_RIFLE || w == W_SHOTGUN ? 50 : w == W_SMG ? 45 : 55);
 			} else if (P().rHeld || setting("third_person_models", 1))
 				flags = SMS_POSE_NOZZLE_OUT;
 			const shots::Engine::Player& ep = eng.players[cur & 1];
-			const float len = ep.shotWeapon == shots::BAZOOKA ? 0.5f : ep.shotWeapon == shots::SMG ? 0.12f : 0.35f;
+			const float len = ep.shotWeapon == shots::BAZOOKA ? 0.5f : ep.shotWeapon == shots::SHOTGUN ? 0.4f : ep.shotWeapon == shots::SMG ? 0.12f : 0.35f;
 			const float t   = (float)(eng.time - ep.shotAt);
 			if (t >= 0.0f && t < len && !(!inView && setting("third_person_models", 1)))
 				pump = t / len;
@@ -984,7 +1078,7 @@ struct FluddWeapons : sms::Mod {
 		if (HELD_HAS(h, set_zoom) && h->set_zoom && P().bazookaView && !P().zoomed)
 			h->set_zoom(kNoZoom, SMS_ZOOM_FIRST_PERSON); // (into first person, its view as wide as ever)
 		else if (HELD_HAS(h, set_zoom) && h->set_zoom)
-			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 50) : setting("rifle_zoom", 25)) : 0.0f,
+			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 50) : chosen() == W_SHOTGUN ? setting("shotgun_zoom", 55) : setting("rifle_zoom", 25)) : 0.0f,
 			            P().zoomed ? (P().zoomFromThird ? SMS_ZOOM_FIRST_PERSON : 0) | (scopeShown() ? SMS_ZOOM_SCOPE : 0) : 0);
 	}
 
@@ -1063,16 +1157,18 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("weapon_on_7", "Ice goop on", true);
 		preset.optionBool("weapon_on_8", "Portal gun on", true);
 		preset.optionBool("weapon_on_9", "Chainsaw on", true);
-		preset.optionChoice("weapon_key_0", "Keyboard key for FLUDD", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 1);
-		preset.optionChoice("weapon_key_1", "Keyboard key for the Rifle", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 5);
-		preset.optionChoice("weapon_key_2", "Keyboard key for the Submachine gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 4);
-		preset.optionChoice("weapon_key_3", "Keyboard key for the Bazooka", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 3);
-		preset.optionChoice("weapon_key_4", "Keyboard key for Fire goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 7);
-		preset.optionChoice("weapon_key_5", "Keyboard key for Electric goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 6);
-		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 8);
-		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 2);
-		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 9);
-		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 11), 10);
+		preset.optionBool("weapon_on_10", "Shotgun on", true);
+		preset.optionChoice("weapon_key_0", "Keyboard key for FLUDD", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 1);
+		preset.optionChoice("weapon_key_1", "Keyboard key for the Rifle", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 5);
+		preset.optionChoice("weapon_key_2", "Keyboard key for the Submachine gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 4);
+		preset.optionChoice("weapon_key_3", "Keyboard key for the Bazooka", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 3);
+		preset.optionChoice("weapon_key_4", "Keyboard key for Fire goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 7);
+		preset.optionChoice("weapon_key_5", "Keyboard key for Electric goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 6);
+		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 8);
+		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 2);
+		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 9);
+		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 10);
+		preset.optionChoice("weapon_key_10", "Keyboard key for the Shotgun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 11);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionNumber("chainsaw_time", "Chainsaw time to cut an enemy in half (tenths of a second)", 4, 1, 50, 1);
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
@@ -1093,6 +1189,7 @@ struct FluddWeapons : sms::Mod {
 		             std::vector<const char*>(kShadowLevels, kShadowLevels + kShadowCount), 5);
 		preset.optionNumber("rifle_distance", "Rifle distance from the camera", 50, 30, 120, 5);
 		preset.optionNumber("smg_distance", "Submachine gun distance from the camera", 45, 30, 120, 5);
+		preset.optionNumber("shotgun_distance", "Shotgun distance from the camera", 50, 30, 120, 5);
 		preset.optionNumber("bazooka_distance", "Bazooka distance from the camera", 55, 30, 120, 5);
 		preset.optionNumber("rifle_rate", "Rifle fire rate (tenths of a second)", 10, 1, 100, 1);
 		preset.optionNumber("rifle_push", "Rifle push (percent)", 300, 0, 400, 10);
@@ -1100,10 +1197,11 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("rifle_water", "Rifle water per shot", 16, 0, 200, 2);
 		preset.optionNumber("rifle_zoom", "Rifle zoom, D-pad up (field of view)", 25, 5, 60, 5);
 		preset.optionBool("rifle_scope", "Rifle sniper scope while zoomed", true);
-		preset.optionBool("mouse_zoom", "Right mouse button held zooms the Rifle and the Submachine gun", true);
+		preset.optionBool("mouse_zoom", "Right mouse button held zooms the Rifle, Submachine gun and Shotgun", true);
 		preset.optionBool("bazooka_first_person", "Right mouse button held with the Bazooka switches to first person", true);
 		preset.optionNumber("smg_zoom", "Submachine gun zoom (field of view)", 50, 10, 70, 5);
 		preset.optionBool("smg_sight", "Submachine gun red dot sight while zoomed", true);
+		preset.optionNumber("shotgun_zoom", "Shotgun zoom (field of view)", 55, 10, 70, 5);
 		preset.optionNumber("rifle_hit", "Rifle hit size (percent, how near it must pass an enemy)", 100, 20, 500, 10);
 		preset.optionNumber("rifle_blob", "Rifle blob size in first person (percent)", 80, 20, 400, 10);
 		preset.optionNumber("rifle_blob_scope", "Rifle blob size while zoomed (percent)", 20, 20, 400, 10);
@@ -1115,6 +1213,15 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("smg_water", "Submachine gun water per shot", 16, 0, 200, 2);
 		preset.optionNumber("smg_hit", "Submachine gun hit size (percent)", 110, 20, 500, 10);
 		preset.optionNumber("smg_blob", "Submachine gun blob size (percent)", 20, 20, 400, 10);
+		preset.optionNumber("shotgun_rate", "Shotgun fire rate (tenths of a second)", 10, 1, 100, 1);
+		preset.optionNumber("shotgun_pellets", "Shotgun pellets per shot", 7, 1, 8, 1);
+		preset.optionNumber("shotgun_spread", "Shotgun spread (percent)", 100, 0, 400, 10);
+		preset.optionNumber("shotgun_range", "Shotgun range (metres)", 40, 5, 600, 5);
+		preset.optionNumber("shotgun_push", "Shotgun push (percent)", 300, 0, 400, 10);
+		preset.optionNumber("shotgun_defeat", "Shotgun shots to defeat", 1, 1, 10, 1);
+		preset.optionNumber("shotgun_water", "Shotgun water per shot", 24, 0, 200, 2);
+		preset.optionNumber("shotgun_hit", "Shotgun hit size (percent)", 100, 20, 500, 10);
+		preset.optionNumber("shotgun_blob", "Shotgun blob size (percent)", 40, 20, 400, 10);
 		preset.optionNumber("bazooka_rate", "Bazooka fire rate (tenths of a second)", 12, 1, 200, 1);
 		preset.optionNumber("bazooka_push", "Bazooka push in first person (percent)", 200, 0, 400, 10);
 		preset.optionNumber("bazooka_push_third", "Bazooka push in third person (percent)", 800, 0, 1000, 10);
@@ -1129,6 +1236,7 @@ struct FluddWeapons : sms::Mod {
 		             std::vector<const char*>(kProjectiles, kProjectiles + kProjectileCount), 2);
 		preset.optionNumber("rifle_goop", "Goop the Rifle cleans (percent)", 100, 100, 1000, 10);
 		preset.optionNumber("smg_goop", "Goop the Submachine gun cleans (percent)", 100, 100, 1000, 10);
+		preset.optionNumber("shotgun_goop", "Goop the Shotgun cleans (percent)", 100, 100, 1000, 10);
 		preset.optionNumber("bazooka_goop", "Goop the Bazooka cleans (percent)", 900, 100, 1000, 10);
 		preset.optionNumber("bazooka_goop_area", "Bazooka goop area (percent)", 400, 10, 1000, 10);
 		preset.optionBool("bazooka_keeps_symbols", "Bazooka leaves graffiti symbols for FLUDD in third person", true);
@@ -1486,9 +1594,11 @@ struct FluddWeapons : sms::Mod {
 				return;
 			const int coins = api().game->coins ? api().game->coins() : 0;
 			if (coins >= 75) // 75 coins: every weapon
-				unlockWeapons(0x3FEu, "Every weapon picked up");
+				unlockWeapons(0x7FEu, "Every weapon picked up");
 			else if (coins >= 20) // 20 coins: the Black and Ice goop
 				unlockWeapons((1u << 6) | (1u << 7), "Black and ice goop picked up");
+			if (coins >= 50) // 50 coins: the Shotgun
+				unlockWeapons(1u << 10, "Shotgun picked up");
 			for (int pl = 0; pl < players(); pl++) {
 				For f(*this, pl);
 				SmsPlayer m = SmsPlayer();

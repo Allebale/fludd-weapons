@@ -21,26 +21,41 @@ namespace wmodels {
 #include "models/rifle_pack_gun.inc"
 #include "models/bazooka_pack_gun.inc"
 #include "models/smg_pack_gun.inc"
+#include "models/shotgun.inc"
+#include "models/shotgun_pump.inc"
+#include "models/shotgun_shell.inc"
+#include "models/shotgun_pack.inc"
+#include "models/shotgun_pack_gun.inc"
+#include "models/shotgun_pack_pump.inc"
 
 struct Source {
 	const float* pos;
 	const unsigned char* col;
 	int corners;
 };
-// 0 the rifle, 1 the bazooka, 2 the submachine gun: held, the pack, the pack's gun
-const Source kHeld[3] = {{kRiflePos, kRifleCol, kRifleCorners}, {kBazookaPos, kBazookaCol, kBazookaCorners}, {kSmgPos, kSmgCol, kSmgCorners}};
-const Source kPack[3] = {{kRiflePackPos, kRiflePackCol, kRiflePackCorners},
+const int GUNS = 4;
+// 0 the rifle, 1 the bazooka, 2 the submachine gun, 3 the shotgun: held, the pack, the pack's gun
+const Source kHeld[GUNS] = {{kRiflePos, kRifleCol, kRifleCorners}, {kBazookaPos, kBazookaCol, kBazookaCorners}, {kSmgPos, kSmgCol, kSmgCorners},
+                            {kShotgunPos, kShotgunCol, kShotgunCorners}};
+const Source kPack[GUNS] = {{kRiflePackPos, kRiflePackCol, kRiflePackCorners},
                          {kBazookaPackPos, kBazookaPackCol, kBazookaPackCorners},
-                         {kSmgPackPos, kSmgPackCol, kSmgPackCorners}};
-const Source kPackGun[3] = {{kRiflePackGunPos, kRiflePackGunCol, kRiflePackGunCorners},
+                         {kSmgPackPos, kSmgPackCol, kSmgPackCorners},
+                         {kShotgunPackPos, kShotgunPackCol, kShotgunPackCorners}};
+const Source kPackGun[GUNS] = {{kRiflePackGunPos, kRiflePackGunCol, kRiflePackGunCorners},
                             {kBazookaPackGunPos, kBazookaPackGunCol, kBazookaPackGunCorners},
-                            {kSmgPackGunPos, kSmgPackGunCol, kSmgPackGunCorners}};
-const float kHeldMuzzle[3] = {kRifleMuzzle, kBazookaMuzzle, kSmgMuzzle}; // their fronts, forward (own units)
-const float kHeldScale[3]  = {12.5f, 15.0f, 15.0f};                    // to about 50 and 47 of the game's long
-const float kHeldAhead[3]  = {4.0f, 6.0f, 4.0f};                        // the muzzle past the water's start
-const float kKickBack[3]   = {6.0f, 9.0f, 3.5f};                        // the pack's gun's kick: back, and its tilt
-const float kKickTilt[3]   = {0.25f, 0.2f, 0.12f};
-const float* const kPackGunMuzzleAt[3] = {kRiflePackGunMuzzleAt, kBazookaPackGunMuzzleAt, kSmgPackGunMuzzleAt}; // (its units)
+                            {kSmgPackGunPos, kSmgPackGunCol, kSmgPackGunCorners},
+                            {kShotgunPackGunPos, kShotgunPackGunCol, kShotgunPackGunCorners}};
+// the shotgun's pump (held, and the pack's gun's) and its spent shell: drawn moving (tools/shotgun_model.py)
+const Source kPump[2] = {{kShotgunPumpPos, kShotgunPumpCol, kShotgunPumpCorners}, {kShotgunPackPumpPos, kShotgunPackPumpCol, kShotgunPackPumpCorners}};
+const Source kShell   = {kShotgunShellPos, kShotgunShellCol, kShotgunShellCorners};
+const float kPumpBack = 0.30f;                          // how far the pump slides (held units)
+const float kPackK = 37.0f, kPackY = 4.0f, kPackZ = 29.5f; // the held gun's units on the pack
+const float kHeldMuzzle[GUNS] = {kRifleMuzzle, kBazookaMuzzle, kSmgMuzzle, kShotgunMuzzle}; // their fronts, forward (own units)
+const float kHeldScale[GUNS]  = {12.5f, 15.0f, 15.0f, 14.0f};                    // to about 50 and 47 of the game's long
+const float kHeldAhead[GUNS]  = {4.0f, 6.0f, 4.0f, 4.0f};                        // the muzzle past the water's start
+const float kKickBack[GUNS]   = {6.0f, 9.0f, 3.5f, 9.0f};                        // the pack's gun's kick: back, and its tilt
+const float kKickTilt[GUNS]   = {0.25f, 0.2f, 0.12f, 0.3f};
+const float* const kPackGunMuzzleAt[GUNS] = {kRiflePackGunMuzzleAt, kBazookaPackGunMuzzleAt, kSmgPackGunMuzzleAt, kShotgunPackGunMuzzleAt}; // (its units)
 const float kPivotY = 2.0f, kPivotZ = 21.0f; // where the pack's gun sits on its neck (the pack's units)
 
 inline std::vector<SmsCorner> cornersOf(const Source& s)
