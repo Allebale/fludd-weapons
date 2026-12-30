@@ -2,6 +2,30 @@ Mod API: 1.8
 
 For the stable game with mod API 1.8 (launcher Stable 1.2.0 and newer). On an older game (mod API 1.7), use v1.0.3.
 
+## FLUDD Weapons 1.5.0
+
+### New weapons
+- **Shotgun:** a black pump-action. Each shot fires pellets that spread, so it hits hard close up and can hit several enemies. Mario pumps it after each shot and the empty shell flies out.
+- **Chainsaw** (key 0): hold R to rev it and saw enemies in half. It needs no water.
+- **Portal gun** (key 9): left click or R fires the blue portal, right click or L the orange one. Go into one and you come out of the other with your speed. Hold D-pad up to close both.
+- **Punches and kicks:** Y punches, punches again, then kicks, and is a jump kick in the air. Turn it off to use Y for looking around again.
+
+### Better aiming
+- Holding the right mouse button zooms the Rifle, the Submachine gun and the Shotgun. The Submachine gun has a red dot sight.
+- Rockets FLUDD carries fly to the middle of the screen.
+- A setting for how far the Submachine gun reaches.
+
+### With other mods
+- **Brutal Mario:** the guns fire bullets and rockets with their own sounds, and leave bodies, bullet holes and blood. With its bullets off or its sound volume at 0, the Shotgun makes the water's sound.
+- **Christmas Additions:** the weapons hit its own enemies too.
+- **Colour Help:** burning and electric goop use the colours you chose there.
+
+### Also
+- A setting so Mario no longer bumps off walls he flies into (Off).
+- Goop presses and burns 3D Grass on more games.
+
+On games without Allebale's additions, sawn enemies are defeated whole and the punches have no animation. Everything else works.
+
 ## FLUDD Weapons 1.4.2
 
 ### Ice goop is a weapon of its own
