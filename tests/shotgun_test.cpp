@@ -31,6 +31,9 @@ static int a_near(const SmsVec3*, float, uint32_t, SmsObject*, int) { return 0; 
 static int g_ray(const SmsVec3*, const SmsVec3*, SmsVec3*) { return 0; }
 static int c_int(SmsMod*, const char* k, int d) { return conf.count(k) ? conf[k] : d; }
 static void c_log(SmsMod*, int, const char*, ...) {}
+static int clips, clipLength;
+static int au_clip(const int16_t*, int n, int, float) { clips++, clipLength = n; return 1; }
+static const char* c_dir(SmsMod*) { return "mod"; }
 static double c_time() { return 100; }
 int main()
 {
@@ -39,7 +42,8 @@ int main()
 	api.size = sizeof api;
 	SmsCoreApi* c = (SmsCoreApi*)mem[0]; SmsModelApi* m = (SmsModelApi*)mem[1]; SmsHeldFluddApi* h = (SmsHeldFluddApi*)mem[2]; SmsPlayerApi* p = (SmsPlayerApi*)mem[3];
 	SmsWaterApi* w = (SmsWaterApi*)mem[4]; SmsActorApi* a = (SmsActorApi*)mem[5]; SmsGameApi* g = (SmsGameApi*)mem[6]; SmsConfigApi* cf = (SmsConfigApi*)mem[7]; SmsAudioApi* au = (SmsAudioApi*)mem[8];
-	c->size = sizeof *c, m->size = sizeof *m, h->size = sizeof *h, p->size = sizeof *p, w->size = sizeof *w, a->size = 64, g->size = sizeof *g, cf->size = sizeof *cf, au->size = 64;
+	c->size = sizeof *c, m->size = sizeof *m, h->size = sizeof *h, p->size = sizeof *p, w->size = sizeof *w, a->size = 64, g->size = sizeof *g, cf->size = sizeof *cf, au->size = sizeof *au;
+	au->play_clip = (decltype(au->play_clip))au_clip, c->mod_dir = (decltype(c->mod_dir))c_dir;
 	c->log = (decltype(c->log))c_log, c->time = c_time, cf->get_int = (decltype(cf->get_int))c_int;
 	m->create = (decltype(m->create))m_create, m->draw = (decltype(m->draw))m_draw, m->frame = (decltype(m->frame))m_frame, m->hide_fludd = (decltype(m->hide_fludd))m_hide;
 	h->magic = SMS_HELD_FLUDD_MAGIC, h->pose = (decltype(h->pose))m_hide, h->get_state = (decltype(h->get_state))h_state, h->aim = (decltype(h->aim))h_aim;
@@ -68,11 +72,22 @@ int main()
 		printf("%s: %d drops, up to %.1f degrees out, %d water, every %.1f s\n", view ? "first person" : "third person", (int)drops.size(), wide * 57.3f, near0, mod->eng.cur(shots::SHOTGUN).every);
 		assert(drops.size() == 7 && wide > 0.01f && wide < 0.12f && near0 == 24);
 		out = fopen(view ? "/tmp/sg-draw1.bin" : "/tmp/sg-draw0.bin", "wb");
-		const float at[6] = {5.0f, 0.03f, 0.36f, 0.46f, 0.56f, 0.70f};
+		const float at[6] = {5.0f, 0.03f, 0.54f, 0.62f, 0.72f, 0.84f};
 		for (moment = 0; moment < 6; moment++)
 			mod->eng.time = mod->eng.players[0].shotAt + at[moment], mod->drawModels(0, W_SHOTGUN, hs);
 		fclose(out);
 	}
+	// its sound: the gun's only with Brutal Mario loaded, its bullets on and its volume over 0; else the water's
+	for (int i = 0; i < 5; i++) {
+		static const int how[5][3] = {{0, 0, 100}, {1, 0, 100}, {1, 1, 0}, {1, 1, 40}, {0, 1, 40}};
+		shots::Engine& e = mod->eng;
+		e.brutal = how[i][0] != 0, e.guns = how[i][1] != 0, e.brutalVolume = how[i][2], e.time += 5, clips = 0;
+		assert(e.fire(0, shots::SHOTGUN, e.cur(shots::SHOTGUN), mod->shotSettings(W_SHOTGUN), false));
+		const bool water = e.players[0].soundUntil > e.time;
+		printf("Brutal Mario %d, bullets %d, volume %d: %s\n", how[i][0], how[i][1], how[i][2], water ? "water" : "shotgun");
+		assert(clips == (i == 3) && water == (i != 3) && (i != 3 || clipLength > 30000));
+	}
+	mod->eng.brutal = mod->eng.guns = false;
 	conf["shotgun_pellets"] = 3, conf["shotgun_spread"] = 0;
 	mod->eng.setStats(shots::SHOTGUN, mod->shotSettings(W_SHOTGUN));
 	assert(mod->eng.cur(shots::SHOTGUN).drops == 3 && mod->eng.cur(shots::SHOTGUN).spread == 0);

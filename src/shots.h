@@ -589,8 +589,8 @@ struct Engine {
 		if (h && h->size >= offsetof(SmsHeldFluddApi, kick) + sizeof(void*) && h->kick)
 			h->kick(k.kick);
 		pl.soundUntil = time + (weapon == BAZOOKA ? 0.45 : weapon == SMG ? 0.1 : 0.3);
-		if (brutal && ((weapon == RIFLE && playClip(rifleClip, 1.0f)) || (weapon == SHOTGUN && playShotgun()) || (weapon == SMG && playSmg(k.every))))
-			pl.soundUntil = time; // Brutal Mario's gunshot, not the spray's sound
+		if (brutal && ((weapon == RIFLE && playClip(rifleClip, 1.0f)) || (weapon == SHOTGUN && guns && brutalVolume > 0 && playClip(shotgunClip, 1.0f)) || (weapon == SMG && playSmg(k.every))))
+			pl.soundUntil = time; // Brutal Mario's gunshot, not the spray's sound (the Shotgun's only while it fires bullets)
 		pl.shotAt     = time;
 		pl.shotWeapon = weapon;
 		if (weapon == BAZOOKA) {
@@ -1261,8 +1261,6 @@ struct Engine {
 			return false;
 		return api->audio->play_clip(&c[0], (int)c.size(), 32000, volume * brutalVolume / 100.0f) != 0;
 	}
-	// the Shotgun's own recording when there is one (mod/sounds/shotgun.raw), else the Rifle's
-	bool playShotgun() { return playClip(shotgunClip, 1.0f) || playClip(rifleClip, 1.0f); }
 	// the Submachine gun's: a slice of its recording (a burst of fire) each shot, as long as the time to the next
 	// one, going on through it and round again, so it sounds while the trigger is held and stops when let go
 	size_t smgAt = 0;

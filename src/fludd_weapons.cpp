@@ -719,17 +719,17 @@ struct FluddWeapons : sms::Mod {
 		return ep.shotWeapon == shots::SHOTGUN && ep.shotAt > 0 ? (float)(eng.time - ep.shotAt) : -1.0f;
 	}
 	static float smooth(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
-	// how far back the pump is: 0 forward, 1 back
+	// how far back the pump is: 0 forward, 1 back (its recording's clicks: back at 0.61 s, forward at 0.78 s)
 	float pumped(int pl) const
 	{
 		float q;
 		const float t = sinceShotgun(pl, &q);
-		return t < 0 || t > 0.8f * q ? 0.0f : smooth((t / q - 0.28f) / 0.14f) - smooth((t / q - 0.50f) / 0.17f);
+		return t < 0 || t > 0.85f * q ? 0.0f : smooth((t / q - 0.47f) / 0.14f) - smooth((t / q - 0.66f) / 0.13f);
 	}
 	void drawShell(int pl, int frame, const float gun[3][4])
 	{
 		float q;
-		const float t = sinceShotgun(pl, &q) - 0.42f * q;
+		const float t = sinceShotgun(pl, &q) - 0.60f * q;
 		if (t < 0 || t > 0.7f || !shell)
 			return;
 		const float a = t * 14.0f, c = cosf(a), s = sinf(a); // out to the right and up, turning over, falling
