@@ -1344,7 +1344,8 @@ struct FluddWeapons : sms::Mod {
 		// his jump, and his speed goes on along the wall, the part of it that went into the wall dropped.
 		// (The wall slide he can wall jump from, MARIO_STATUS_WALL_SLIDE, stays the game's.)
 		on<SmsEvTick>(SMS_EV_TICK, [this](SmsEvTick&) {
-			SmsPlayer p;
+			SmsPlayer p = SmsPlayer();
+			p.size      = sizeof p;
 			if (api().player && api().player->get && api().player->get(&p))
 				bumpYaw = p.yaw, bumpSpeed = p.forward_speed;
 		});
@@ -1360,7 +1361,8 @@ struct FluddWeapons : sms::Mod {
 			if (e.to != 0x208B0u || !(e.from & 0x800u) || !setting("no_wall_bump", 1))
 				return SMS_CONTINUE;
 			const SmsPlayerApi* pl = api().player;
-			SmsPlayer p;
+			SmsPlayer p = SmsPlayer();
+			p.size      = sizeof p;
 			if (!pl || !pl->get || !pl->get(&p))
 				return SMS_CONTINUE;
 			const float a = bumpYaw / 57.29578f;
