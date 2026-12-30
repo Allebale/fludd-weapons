@@ -129,7 +129,6 @@ struct FluddWeapons : sms::Mod {
 	goop::Goop gp;     // the goop weapons (the mod API's tagged drops, landings, pictures)
 	saw::Chainsaw chainsaw;
 	melee::Fists fists; // punches and kicks
-	int meleeKey = -1;
 	others::Others others; // other mods' own enemies in the way of the shots, the bursts and the goop
 	SmsMesh held[3] = {}, pack[3] = {}, packGun[3] = {}; // the weapons' models (api->models)
 	SmsMesh sightMesh = 0, sightBare = 0, smgNoHandle = 0; // the Submachine gun's red dot sight (sight.h), and the gun without its handle (the sight on it)
@@ -1239,7 +1238,7 @@ struct FluddWeapons : sms::Mod {
 			for (int pl = 0; pl < players(); pl++) { // each player's own controller (co-op)
 				For w(*this, pl);
 				padRead(r.pads[pl]);
-				fists.padRead(pl, r.pads[pl], canFire() && !onCoaster && ownShots() && !menuUp(), pl == 0 && meleeKey > 0 && api().input->key_down(meleeKey));
+				fists.padRead(pl, r.pads[pl], canFire() && !onCoaster && ownShots() && !menuUp());
 			}
 		});
 
@@ -1271,7 +1270,6 @@ struct FluddWeapons : sms::Mod {
 		chainsaw.tools.find(&api()), fists.tools = chainsaw.tools;
 		chainsaw.cutEvent = core().event_id ? core().event_id("fludd-weapons.cut") : 0;
 		fists.hitEvent    = core().event_id ? core().event_id("fludd-weapons.melee") : 0;
-		meleeKey          = api().input->bind_key(handle(), "melee", "F");
 		info("the Chainsaw: this game %s; punches and kicks: %s", chainsaw.canCut() ? "draws enemies cut in half" : "can't draw enemies cut in half (they are defeated whole)",
 		     fists.tools.anim ? "Mario's own animations" : "this game can't play his animations for them");
 		eng.leaveCtx    = &chainsaw;

@@ -1,6 +1,6 @@
 // Punches and kicks (Allebale), as in Super Mario 64: Y punches, punches again, then kicks, anybody there or not; in the
 // air it is a jump kick, once a jump. While it is on Y does nothing else (the game's look around and aim), so the player
-// chooses between the two; B is the game's alone, always, and so is everything in a menu. Or a key of its own any time. His own
+// chooses between the two; B is the game's alone, always, and so is everything in a menu. His own
 // animations (player->play_anim, a game that has it). An enemy hit is knocked back along the ground, one punch defeats
 // a small one (as there); it goes back a moment first. (Enemies fall very slowly, gravity 0.15 a tick: a small lift
 // goes high.)
@@ -38,7 +38,7 @@ struct Fists {
 	float push   = 1.0f;
 
 	struct Player {
-		bool wasY = false, wasKey = false;
+		bool wasY = false;
 		bool again = false;     // pressed during a blow: the next one after it
 		int blow = -1;          // 0, 1 a punch, 2 a kick; -1 none
 		bool air = false, landed = false;
@@ -105,16 +105,16 @@ struct Fists {
 	}
 
 	// Y on the controller, before the game: never the game's while Mario is played (`playing`: no menu, no cutscene)
-	void padRead(int pl, SmsPadStatus& s, bool playing, bool key)
+	void padRead(int pl, SmsPadStatus& s, bool playing)
 	{
 		Player& p    = ps[pl & 1];
-		const bool y = (s.buttons & SMS_PAD_Y) != 0, pressed = byButton && y && !p.wasY, keyed = key && !p.wasKey;
-		p.wasY = y, p.wasKey = key;
+		const bool y = (s.buttons & SMS_PAD_Y) != 0, pressed = byButton && y && !p.wasY;
+		p.wasY = y;
 		if (!on || !playing)
 			return;
 		if (byButton)
 			s.buttons &= (uint16_t)~SMS_PAD_Y;
-		if (!pressed && !keyed)
+		if (!pressed)
 			return;
 		SmsPlayer m;
 		SmsObject one[1];
@@ -127,7 +127,7 @@ struct Fists {
 			return;
 		}
 		const bool row = m.on_ground && eng->time - p.ended < 0.25; // the next of a row
-		if (keyed || row || (like64 && (m.on_ground || !p.jumpKicked)) || within(m, 130.0f, one, 1) > 0)
+		if (row || (like64 && (m.on_ground || !p.jumpKicked)) || within(m, 130.0f, one, 1) > 0)
 			start(pl, m);
 	}
 

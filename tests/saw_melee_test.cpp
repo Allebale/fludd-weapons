@@ -88,7 +88,7 @@ int main()
 			eng.time += dt;
 			pad         = SmsPadStatus();
 			pad.buttons = SMS_PAD_B | ((i % 6) < 2 && i < 30 ? SMS_PAD_Y : 0);
-			f.padRead(0, pad, true, false);
+			f.padRead(0, pad, true);
 			assert(pad.buttons == SMS_PAD_B); // Y never the game's, B always
 			f.tick(0), f.flyingTick();
 		}
@@ -103,7 +103,7 @@ int main()
 			eng.time += dt;
 			pad         = SmsPadStatus();
 			pad.buttons = (i % 6) < 2 && i < 18 ? SMS_PAD_Y : 0;
-			f.padRead(0, pad, true, false);
+			f.padRead(0, pad, true);
 			assert(!pad.buttons);
 			f.tick(0);
 		}
@@ -112,20 +112,18 @@ int main()
 	}
 	puts("paused in the middle of a punch: every button is the menu's; the setting off: Y the game's");
 	one.p.z = 80, eng.time += 5;
-	pad = SmsPadStatus(), pad.buttons = SMS_PAD_Y, f.padRead(0, pad, true, false);
+	pad = SmsPadStatus(), pad.buttons = SMS_PAD_Y, f.padRead(0, pad, true);
 	assert(f.ps[0].blow >= 0);
 	for (int i = 0; i < 20; i++) {
 		pad = SmsPadStatus(), pad.buttons = i % 2 ? SMS_PAD_B | SMS_PAD_Y | SMS_PAD_A : 0;
 		const uint16_t was = pad.buttons;
-		f.padRead(0, pad, false, false);
+		f.padRead(0, pad, false);
 		assert(pad.buttons == was && !f.ps[0].again);
 	}
 	f.reset(), f.byButton = false, animCalls = 0;
-	pad = SmsPadStatus(), f.padRead(0, pad, true, false);
-	pad.buttons = SMS_PAD_B | SMS_PAD_Y, f.padRead(0, pad, true, false);
+	pad = SmsPadStatus(), f.padRead(0, pad, true);
+	pad.buttons = SMS_PAD_B | SMS_PAD_Y, f.padRead(0, pad, true);
 	assert(pad.buttons == (SMS_PAD_B | SMS_PAD_Y) && !animCalls);
-	f.padRead(0, pad, true, true); // the key does it still
-	assert(f.ps[0].blow == 0);
 	f.reset(), f.byButton = true;
 	puts("one punch, how high it goes (gravity 0.15 a tick)");
 	one = Enemy(), one.p.z = 80, eng.time += 5;
@@ -134,7 +132,7 @@ int main()
 		eng.time += dt;
 		pad         = SmsPadStatus();
 		pad.buttons = i < 2 ? SMS_PAD_Y : 0;
-		f.padRead(0, pad, true, false);
+		f.padRead(0, pad, true);
 		f.tick(0), f.flyingTick();
 		if (!one.defeats && one.v.y > 0)
 			y += one.v.y, one.v.y -= 0.15f, top = fmaxf(top, y);
@@ -148,7 +146,7 @@ int main()
 			eng.time += dt;
 			pad         = SmsPadStatus();
 			pad.buttons = i < 2 ? SMS_PAD_Y : 0;
-			f.padRead(0, pad, true, false);
+			f.padRead(0, pad, true);
 			f.tick(0), f.flyingTick();
 		}
 		printf("  corpses %d, defeats %d\n", corpses, one.defeats);
@@ -159,8 +157,8 @@ int main()
 	one.p.z = 900, eng.time += 5;
 	auto press = [&](bool ground) {
 		eng.time += 2, f.tick(0), mario.on_ground = ground, mario.velocity = {0, 0, 0}, animCalls = 0;
-		pad = SmsPadStatus(), f.padRead(0, pad, true, false);
-		pad.buttons = SMS_PAD_Y, f.padRead(0, pad, true, false);
+		pad = SmsPadStatus(), f.padRead(0, pad, true);
+		pad.buttons = SMS_PAD_Y, f.padRead(0, pad, true);
 		return animCalls > 0;
 	};
 	assert(press(false) && mario.velocity.y == 10 && !press(false));
