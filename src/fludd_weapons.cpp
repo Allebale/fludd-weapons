@@ -198,6 +198,16 @@ struct FluddWeapons : sms::Mod {
 		const SmsWorldApi* wd = api().size >= offsetof(SmsApi, world) + sizeof(void*) ? api().world : nullptr;
 		return !(wd && wd->cutscene_playing && wd->cutscene_playing());
 	}
+	// the pause menu, the map or a save screen is up, or another mod's menu has the controllers
+	bool menuUp() const
+	{
+		if (api().input->captured_by && api().input->captured_by())
+			return true;
+		SmsGameState s = SmsGameState();
+		s.size         = sizeof s;
+		api().game->state(&s);
+		return s.paused != 0;
+	}
 	// the shots this mod fires itself (a game with api->water and api->actor); else the game's own
 	bool ownShots() const { return eng.ready(); }
 	static bool shotWeapon(int w) { return w == W_RIFLE || w == W_SMG || w == W_BAZOOKA; }
@@ -1069,8 +1079,8 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
 		preset.optionNumber("chainsaw_volume", "Chainsaw volume (percent)", 100, 0, 200, 10);
 		preset.optionBool("melee", "Mario can punch and kick enemies", true);
-		preset.optionBool("melee_button", "B punches and kicks", true);
-		preset.optionBool("melee_64", "B punches and kicks as in Super Mario 64, with no enemy there too", true);
+		preset.optionBool("melee_y", "Y punches and kicks (Off - Y looks around and aims)", true);
+		preset.optionBool("melee_64", "Punches and kicks as in Super Mario 64, with no enemy there too", true);
 		preset.optionNumber("melee_defeat", "Punches and kicks to defeat an enemy", 1, 1, 10, 1);
 		preset.optionNumber("melee_push", "Punch and kick push (percent)", 100, 0, 400, 10);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
@@ -1229,7 +1239,7 @@ struct FluddWeapons : sms::Mod {
 			for (int pl = 0; pl < players(); pl++) { // each player's own controller (co-op)
 				For w(*this, pl);
 				padRead(r.pads[pl]);
-				fists.padRead(pl, r.pads[pl], canFire() && !onCoaster && ownShots(), pl == 0 && meleeKey > 0 && api().input->key_down(meleeKey));
+				fists.padRead(pl, r.pads[pl], canFire() && !onCoaster && ownShots() && !menuUp(), pl == 0 && meleeKey > 0 && api().input->key_down(meleeKey));
 			}
 		});
 
@@ -1569,7 +1579,7 @@ struct FluddWeapons : sms::Mod {
 			chainsaw.lies    = (float)setting("chainsaw_halves", 5);
 			chainsaw.volume  = (float)setting("chainsaw_volume", 100) / 100.0f;
 			fists.on         = setting("melee", 1) != 0;
-			fists.byButton   = setting("melee_button", 1) != 0;
+			fists.byButton   = setting("melee_y", 1) != 0;
 			fists.like64     = setting("melee_64", 1) != 0;
 			fists.toDefeat   = setting("melee_defeat", 1);
 			fists.push       = (float)setting("melee_push", 100) / 100.0f;
@@ -1652,7 +1662,7 @@ struct FluddWeapons : sms::Mod {
 			}
 		});
 		on<SmsEvPlayerStatus>(SMS_EV_PLAYER_STATUS, [this](SmsEvPlayerStatus& e) {
-			fists.statusAsked(e.to, !e.forced && canFire() && !onCoaster && ownShots());
+			fists.statusAsked(e.to);
 		}, SMS_PRIORITY_MONITOR);
 		// a player's FLUDD about to spray while a weapon of this mod's fires: none of its own stream
 		on<SmsEvWaterEmit>(SMS_EV_WATER_EMIT, [this](SmsEvWaterEmit& e) -> int {

@@ -1,7 +1,6 @@
-// Punches and kicks (Allebale), as in Super Mario 64: B standing or walking slowly punches, punches again, then kicks,
-// anybody there or not; in the air, slower than a run, B is a jump kick, once a jump. Running, B is the game's dive as
-// ever, unless an enemy is right in front. The game's own B comes first: a talk, and what he can pick up (the punch
-// goes with the game's reach for something, TAKE_POSE, which still takes it). Or a key of its own any time. His own
+// Punches and kicks (Allebale), as in Super Mario 64: Y punches, punches again, then kicks, anybody there or not; in the
+// air it is a jump kick, once a jump. While it is on Y does nothing else (the game's look around and aim), so the player
+// chooses between the two; B is the game's alone, always, and so is everything in a menu. Or a key of its own any time. His own
 // animations (player->play_anim, a game that has it). An enemy hit is knocked back along the ground, one punch defeats
 // a small one (as there); it goes back a moment first. (Enemies fall very slowly, gravity 0.15 a tick: a small lift
 // goes high.)
@@ -22,9 +21,8 @@ struct HitAt {
 };
 
 const uint32_t kSwing = 0x193A, kPunchHit = 0x1818, kKickHit = 0x181C; // MSD_SE_MA_FENCE_PUNCH, _KICK_ENEMY, _KICK_ENEMY_5
-// what he does: reaching for something, picking it up, throwing it, putting it down
-const uint32_t kTakePose = 0x384, kTake = 0x383, kPitch = 0x80000588, kPut = 0x80000387, kJumpThrow = 0x820008AB;
-const float kRun      = 15.0f; // the game's mDoJumpCatchSp: faster, B on the ground is a dive
+// what he does: picking something up, throwing it, putting it down
+const uint32_t kTake = 0x383, kPitch = 0x80000588, kPut = 0x80000387, kJumpThrow = 0x820008AB;
 const uint32_t kStars = 0x39;                                          // PARTICLE_MS_M_AMIATTACK
 
 struct Fists {
@@ -35,12 +33,12 @@ struct Fists {
 	uint32_t hitEvent = 0;
 	// the menu's
 	bool on = true, byButton = true;
-	bool like64 = true;     // B with nobody there too
+	bool like64 = true;     // Y with nobody there too
 	int toDefeat = 1;
 	float push   = 1.0f;
 
 	struct Player {
-		bool wasB = false, eaten = false, wasKey = false;
+		bool wasY = false, wasKey = false;
 		bool again = false;     // pressed during a blow: the next one after it
 		int blow = -1;          // 0, 1 a punch, 2 a kick; -1 none
 		bool air = false, landed = false;
@@ -106,49 +104,41 @@ struct Fists {
 		return found;
 	}
 
-	// B on the controller, before the game: taken when it is a punch
+	// Y on the controller, before the game: never the game's while Mario is played (`playing`: no menu, no cutscene)
 	void padRead(int pl, SmsPadStatus& s, bool playing, bool key)
 	{
 		Player& p    = ps[pl & 1];
-		const bool b = (s.buttons & SMS_PAD_B) != 0, pressed = b && !p.wasB, keyed = key && !p.wasKey;
-		p.wasB = b, p.wasKey = key;
-		if (!b)
-			p.eaten = false;
-		if (on && playing && (pressed || keyed)) {
-			SmsPlayer m;
-			SmsObject one[1];
-			if (mario(&m) && able(m) && !p.holds) {
-				const bool busy = p.blow >= 0 || eng->time - p.ended < 0.25;
-				if (m.on_ground)
-					p.jumpKicked = false;
-				// in the air, slower than a run (the game's own bound for a dive from one): a jump kick, not a dive
-				const bool jumpKick = like64 && !m.on_ground && !p.jumpKicked && !(s.buttons & SMS_PAD_L) && m.forward_speed < kRun;
-				if (keyed || (byButton && ((busy && (m.on_ground || p.blow >= 0)) || jumpKick || within(m, 130.0f, one, 1) > 0))) {
-					if (pressed)
-						p.eaten = true;
-					if (p.blow >= 0)
-						p.again = true;
-					else
-						start(pl, m);
-				}
-			}
+		const bool y = (s.buttons & SMS_PAD_Y) != 0, pressed = byButton && y && !p.wasY, keyed = key && !p.wasKey;
+		p.wasY = y, p.wasKey = key;
+		if (!on || !playing)
+			return;
+		if (byButton)
+			s.buttons &= (uint16_t)~SMS_PAD_Y;
+		if (!pressed && !keyed)
+			return;
+		SmsPlayer m;
+		SmsObject one[1];
+		if (!mario(&m) || !able(m) || p.holds)
+			return;
+		if (m.on_ground)
+			p.jumpKicked = false;
+		if (p.blow >= 0) {
+			p.again = true;
+			return;
 		}
-		if (p.eaten)
-			s.buttons &= (uint16_t)~SMS_PAD_B;
+		const bool row = m.on_ground && eng->time - p.ended < 0.25; // the next of a row
+		if (keyed || row || (like64 && (m.on_ground || !p.jumpKicked)) || within(m, 130.0f, one, 1) > 0)
+			start(pl, m);
 	}
 
-	// Mario asks for a status (player 1's): his reach for something in front of him, B on the ground, is a punch too
-	void statusAsked(uint32_t to, bool playing)
+	// Mario asks for a status (player 1's): whether his hands are full
+	void statusAsked(uint32_t to)
 	{
 		Player& p = ps[0];
 		if (to == kTake)
 			p.holds = true;
 		else if (to == kPitch || to == kPut || to == kJumpThrow || (to & 0x20000u))
 			p.holds = false;
-		SmsPlayer m;
-		if (to != kTakePose || !on || !byButton || !like64 || !playing || p.holds || p.blow >= 0 || !mario(&m) || !able(m))
-			return;
-		start(0, m);
 	}
 
 	void start(int pl, const SmsPlayer& m)

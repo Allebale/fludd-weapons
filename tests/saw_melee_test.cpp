@@ -79,53 +79,61 @@ int main()
 	for (int i = 0; i < 40; i++)
 		eng.time += dt, s.tick(0, true, i < 6, dt);
 	assert(!one.defeats && !one.still && !one.cuts);
+	SmsPadStatus pad = SmsPadStatus();
 	for (int air = 0; air < 2; air++) {
 		puts(air ? "a kick in the air" : "punches and a kick");
 		one = Enemy(), mario.on_ground = !air, f.toDefeat = air ? 1 : 3, f.like64 = air, animCalls = 0;
 		eng.time += 10;
-		int gotB = 0;
 		for (int i = 0; i < 60; i++) {
 			eng.time += dt;
-			SmsPadStatus pad = SmsPadStatus();
-			pad.buttons      = (i % 6) < 2 && i < 30 ? SMS_PAD_B : 0;
+			pad         = SmsPadStatus();
+			pad.buttons = SMS_PAD_B | ((i % 6) < 2 && i < 30 ? SMS_PAD_Y : 0);
 			f.padRead(0, pad, true, false);
-			gotB += (pad.buttons & SMS_PAD_B) != 0;
+			assert(pad.buttons == SMS_PAD_B); // Y never the game's, B always
 			f.tick(0), f.flyingTick();
 		}
-		printf("  anims %d, B reached the game %d times, told %d, defeats %d\n", animCalls, gotB, tellMelee, one.defeats);
+		printf("  anims %d, told %d, defeats %d\n", animCalls, tellMelee, one.defeats);
 		assert(one.defeats == 1);
 	}
-	puts("nobody there: B is the game's");
-	one.p.z = 900, one.flags &= ~SMS_ACTOR_FLAG_DEAD;
-	eng.time += 5;
-	SmsPadStatus pad = SmsPadStatus();
-	pad.buttons      = SMS_PAD_B;
-	f.padRead(0, pad, true, false);
-	assert(pad.buttons & SMS_PAD_B);
-	puts("as in Super Mario 64: nobody there, B is the game's first, then a punch, a punch and a kick");
-	f.like64 = true, f.toDefeat = 1, animCalls = 0, eng.time += 5;
-	mario.on_ground = 1, mario.forward_speed = 0;
-	f.tick(0);
-	int gotB = 0;
-	for (int i = 0; i < 40; i++) {
-		eng.time += dt;
-		pad         = SmsPadStatus();
-		pad.buttons = (i % 6) < 2 && i < 18 ? SMS_PAD_B : 0;
-		f.padRead(0, pad, true, false);
-		if (i == 0) assert(pad.buttons & SMS_PAD_B);
-		if (i == 0) f.statusAsked(melee::kTakePose, true);
-		gotB += (pad.buttons & SMS_PAD_B) != 0;
-		f.tick(0);
+	puts("nobody there: none without the Super Mario 64 setting, a punch, a punch and a kick with it");
+	one.p.z = 900, one.flags &= ~SMS_ACTOR_FLAG_DEAD, mario.on_ground = 1, mario.forward_speed = 0;
+	for (int with = 0; with < 2; with++) {
+		f.like64 = with, f.toDefeat = 1, animCalls = 0, eng.time += 5;
+		for (int i = 0; i < 40; i++) {
+			eng.time += dt;
+			pad         = SmsPadStatus();
+			pad.buttons = (i % 6) < 2 && i < 18 ? SMS_PAD_Y : 0;
+			f.padRead(0, pad, true, false);
+			assert(!pad.buttons);
+			f.tick(0);
+		}
+		printf("  anims %d\n", animCalls);
+		assert(with ? animCalls >= 3 : !animCalls);
 	}
-	printf("  anims %d, B to the game in %d ticks\n", animCalls, gotB);
-	assert(animCalls >= 3 && gotB == 2);
+	puts("paused in the middle of a punch: every button is the menu's; the setting off: Y the game's");
+	one.p.z = 80, eng.time += 5;
+	pad = SmsPadStatus(), pad.buttons = SMS_PAD_Y, f.padRead(0, pad, true, false);
+	assert(f.ps[0].blow >= 0);
+	for (int i = 0; i < 20; i++) {
+		pad = SmsPadStatus(), pad.buttons = i % 2 ? SMS_PAD_B | SMS_PAD_Y | SMS_PAD_A : 0;
+		const uint16_t was = pad.buttons;
+		f.padRead(0, pad, false, false);
+		assert(pad.buttons == was && !f.ps[0].again);
+	}
+	f.reset(), f.byButton = false, animCalls = 0;
+	pad = SmsPadStatus(), f.padRead(0, pad, true, false);
+	pad.buttons = SMS_PAD_B | SMS_PAD_Y, f.padRead(0, pad, true, false);
+	assert(pad.buttons == (SMS_PAD_B | SMS_PAD_Y) && !animCalls);
+	f.padRead(0, pad, true, true); // the key does it still
+	assert(f.ps[0].blow == 0);
+	f.reset(), f.byButton = true;
 	puts("one punch, how high it goes (gravity 0.15 a tick)");
 	one = Enemy(), one.p.z = 80, eng.time += 5;
 	float top = 0, y = 0;
 	for (int i = 0; i < 30; i++) {
 		eng.time += dt;
 		pad         = SmsPadStatus();
-		pad.buttons = i < 2 ? SMS_PAD_B : 0;
+		pad.buttons = i < 2 ? SMS_PAD_Y : 0;
 		f.padRead(0, pad, true, false);
 		f.tick(0), f.flyingTick();
 		if (!one.defeats && one.v.y > 0)
@@ -139,7 +147,7 @@ int main()
 		for (int i = 0; i < 30; i++) {
 			eng.time += dt;
 			pad         = SmsPadStatus();
-			pad.buttons = i < 2 ? SMS_PAD_B : 0;
+			pad.buttons = i < 2 ? SMS_PAD_Y : 0;
 			f.padRead(0, pad, true, false);
 			f.tick(0), f.flyingTick();
 		}
@@ -147,21 +155,19 @@ int main()
 		assert(corpses == on && one.defeats == !on);
 	}
 	eng.brutal = false;
-	puts("running: the dive; carrying something: the game's; a jump kick once a jump");
+	puts("carrying something: none; a jump kick once a jump");
 	one.p.z = 900, eng.time += 5;
-	auto press = [&](bool ground, float speed) {
-		eng.time += 2, f.tick(0), mario.on_ground = ground, mario.forward_speed = speed, mario.velocity = {0, 0, 0};
+	auto press = [&](bool ground) {
+		eng.time += 2, f.tick(0), mario.on_ground = ground, mario.velocity = {0, 0, 0}, animCalls = 0;
 		pad = SmsPadStatus(), f.padRead(0, pad, true, false);
-		pad.buttons = SMS_PAD_B, f.padRead(0, pad, true, false);
-		return (pad.buttons & SMS_PAD_B) != 0;
+		pad.buttons = SMS_PAD_Y, f.padRead(0, pad, true, false);
+		return animCalls > 0;
 	};
-	assert(press(true, 30) && press(false, 30));
-	assert(!press(false, 5) && mario.velocity.y == 10 && press(false, 5));
-	press(true, 0);
-	assert(!press(false, 5));
-	press(true, 0), f.statusAsked(melee::kTake, true);
-	assert(press(false, 5));
-	f.statusAsked(melee::kPut, true);
-	assert(!press(false, 5));
+	assert(press(false) && mario.velocity.y == 10 && !press(false));
+	assert(press(true) && press(false));
+	press(true), f.statusAsked(melee::kTake);
+	assert(!press(false) && !press(true));
+	f.statusAsked(melee::kPut);
+	assert(press(true));
 	puts("ok");
 }
