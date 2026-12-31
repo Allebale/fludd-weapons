@@ -296,11 +296,25 @@ struct FluddWeapons : sms::Mod {
 	}
 
 	int chosen() const { return P().weapon >= 0 && P().weapon < kWeaponCount && allowed(P().weapon) ? kWeaponIds[P().weapon] : W_NORMAL; }
+	// A level whose weapons are to be found (its mod emits "fludd-weapons.only" each tick: size, and a bit for each weapon
+	// there is, by its number in kWeaponNames): only those can be chosen while it says so. One newly there is taken up.
+	uint32_t onlyMask = 0;
+	double onlyAt     = -10;
+	void only(uint32_t mask)
+	{
+		const uint32_t fresh = eng.time - onlyAt < 0.5 ? mask & ~onlyMask : 0;
+		onlyMask = mask, onlyAt = eng.time;
+		for (int w = 1; w < kWeaponCount; w++)
+			if (fresh & (1u << w))
+				ps[0].weapon = w;
+	}
 	// a weapon turned off in the menu: not chosen at all (FLUDD always can be)
 	bool allowed(int w) const
 	{
 		if (w <= 0 || w >= kWeaponCount)
 			return true;
+		if (eng.time - onlyAt < 0.5) // a level's mod says which there are ("fludd-weapons.only"), whatever the menu does
+			return (onlyMask & (1u << w)) != 0;
 		char key[32];
 		snprintf(key, sizeof key, "weapon_on_%d", w);
 		if (setting("weapons_from_nozzles", 0) && !(unlocked & (1u << w))) // not picked up in this stage yet
@@ -1520,6 +1534,12 @@ struct FluddWeapons : sms::Mod {
 			const uint32_t gunsEvent = core().event_id("brutal-mario.guns");
 			if (gunsEvent)
 				on(gunsEvent, [this](SmsEvent&) { gunsSaid = eng.time; });
+			const uint32_t onlyEvent = core().event_id("fludd-weapons.only");
+			if (onlyEvent)
+				on(onlyEvent, [this](SmsEvent& e) {
+					if (e.data && e.size >= 2 * sizeof(uint32_t))
+						only(((const uint32_t*)e.data)[1]);
+				});
 			const uint32_t hereEvent = core().event_id("brutal-mario.here");
 			if (hereEvent)
 				on(hereEvent, [this](SmsEvent& e) {
