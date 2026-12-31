@@ -2,6 +2,10 @@ Mod API: 1.8
 
 For the stable game with mod API 1.8 (launcher Stable 1.2.0 and newer). On an older game (mod API 1.7), use v1.0.3.
 
+## FLUDD Weapons 1.6.1
+
+- **Hit effect** (a setting): Off, Small sparks, One burst a shot, or Full as before. For the bright burst where a shot hits an enemy, which the Shotgun made one of for every pellet. Bosses keep the game's own.
+
 ## FLUDD Weapons 1.6.0
 
 - **Levels where weapons are found:** a level's mod can say which weapons Mario has. The others stay locked until he finds them, and a weapon just found is picked at once. Hell's Reckoning uses it.

@@ -1721,8 +1721,7 @@ struct Engine {
 			b.on = false; // there: it pops, its rubber in pieces, with a splash
 			if (b.rocket)
 				continue; // a rocket: its burst is the explosion
-			const SmsVec3 sa = at.s();
-			api->game->particle(kParticleHit, &sa);
+			hitMark(at, 0);
 			for (int i = 0; i < 12; i++) {
 				Piece& q = pieces[i];
 				// out every way, more back towards Mario and up than into what it hit
@@ -2153,8 +2152,7 @@ struct Engine {
 		if (!api->game->object_position(e, &p))
 			return;
 		const SmsVec3 mid = V(p.x, p.y + 50.0f, p.z).s();
-		for (int i = 0; i < 3; i++)
-			api->game->particle(kParticleHit, &mid);
+		hitMark(V(mid), 0, 3);
 		api->game->splash(&mid, 18.0f);
 		if (SHOTS_HAS(api->audio, SmsAudioApi, play_sound_at))
 			api->audio->play_sound_at(kSoundWaterHit, &mid);
@@ -2484,6 +2482,55 @@ struct Engine {
 		api->core->log(mod, SMS_LOG_INFO, "the bazooka burst at (%.0f, %.0f, %.0f), %d enemies in it", at.x, at.y, at.z, inIt);
 	}
 
+	// The burst where a shot hits ("hit_effect"): the game's is as big as an enemy, and every drop makes one (a Shotgun's
+	// shot up to 8). 0 none, 1 a few small sparks, 2 the game's, once a shot, 3 the game's for every drop
+	int hitEffect = 3;
+	uint32_t marked[16] = {};
+	int nextMarked      = 0;
+	bool newShot(uint32_t shot) // the first hit of this shot
+	{
+		for (int i = 0; i < 16; i++)
+			if (marked[i] == shot + 1)
+				return false;
+		marked[nextMarked++ % 16] = shot + 1;
+		return true;
+	}
+	void sparksAt(const V& at, int many)
+	{
+		for (int i = 0; i < many; i++)
+			puff(PUFF_SPARK, at, V(random01() * 2 - 1, random01() * 1.4f, random01() * 2 - 1).unit() * (220.0f + 260.0f * random01()), 1.6f, 0.22f);
+	}
+	void hitMark(const V& at, uint32_t shot, int many = 1)
+	{
+		const SmsVec3 p = at.s();
+		if (hitEffect >= 3) {
+			for (int i = 0; i < many; i++)
+				api->game->particle(kParticleHit, &p);
+		} else if (hitEffect > 0 && (!shot || newShot(shot))) {
+			if (hitEffect == 2)
+				api->game->particle(kParticleHit, &p);
+			else
+				sparksAt(at, 4);
+		}
+	}
+	// a small enemy's own burst is played by the game where the drop that hit it is, and nothing else of the hit asks where
+	// that is but how high: the drop is told to be far off to the side meanwhile (its place put back after)
+	SmsObject movedDrop = 0;
+	SmsVec3 movedFrom;
+	void hideGameHit(SmsObject sender, const SmsWaterDrop& d)
+	{
+		if (hitEffect >= 3 || !SHOTS_HAS(api->game, SmsGameApi, object_set_position) || !api->game->object_position(sender, &movedFrom))
+			return;
+		const bool first = hitEffect > 0 && newShot(tagShot(d.tag));
+		if (first && hitEffect == 2)
+			return;
+		if (first)
+			sparksAt(V(d.position), 4);
+		const SmsVec3 away = {movedFrom.x + 200000.0f, movedFrom.y, movedFrom.z};
+		if (api->game->object_set_position(sender, &away))
+			movedDrop = sender;
+	}
+
 	// SMS_EV_OBJECT_HIT: one of this mod's drops reaching something (before the game hears of it):
 	// a weaker weapon's push noted to take the game's down after. Returns 1 to cancel the hit.
 	int onHit(const SmsEvHit& ev)
@@ -2522,12 +2569,17 @@ struct Engine {
 				softenBy  = s.push > 0.0f ? s.push : 0.0f;
 			}
 		}
+		if (f & SMS_ACTOR_FLAG_SMALL_ENEMY)
+			hideGameHit(ev.sender, d);
 		return 0; // the game's own hit still
 	}
 
 	// SMS_EV_OBJECT_HIT_DONE: the game's own push taken down (a weaker weapon), the shot's hit or burst
 	void onHitDone(const SmsEvHitDone& ev)
 	{
+		if (movedDrop && movedDrop == ev.sender)
+			api->game->object_set_position(movedDrop, &movedFrom);
+		movedDrop = 0;
 		if (ev.message != kSprayed || !ev.object || !ev.sender)
 			return;
 		const int slot = api->water->drop_of(ev.sender);

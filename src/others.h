@@ -133,7 +133,7 @@ struct Others {
 			}
 			api->core->emit(eng.mod, shotEvent, &e, sizeof e);
 			if (gun && api->game->particle)
-				api->game->particle(shots::kParticleHit, &e.at);
+				eng.hitMark(shots::V(e.at), e.shot);
 			d.alive = 0; // used up on it
 			api->water->set(i, &d);
 			s.tag = 0;
