@@ -265,6 +265,14 @@ int main()
 			mod->faceLock(0, shots::SMG, false);
 		}
 	puts("auto turning ok");
+	// the export: every setting, changed or not
+	int changed = 0;
+	const std::string all = mod->preset.listed(&changed);
+	size_t rows = 0;
+	for (size_t i = 0; i < all.size(); i++) rows += all[i] == '\n';
+	printf("%d settings, %d changed\n%s\n", (int)rows, changed, all.substr(0, 400).c_str());
+	assert(rows == mod->preset.count() && rows > 120 && all.find("?") == std::string::npos && all.find("Auto turning (third person): Weapon and Mario to the camera   [auto_turning = 6]   (changed, recommended: Off)") != std::string::npos);
+	FILE* ef = fopen("/tmp/fw-export.txt", "wb"); fwrite(all.data(), 1, all.size(), ef); fclose(ef);
 	conf["auto_turning"] = 3;
 	// the pack's gun turned to where the camera looks: shots go there, whichever way Mario faces, and its model too
 	foes.clear(), hits.clear(), mario.yaw = 0;
