@@ -368,7 +368,7 @@ struct FluddWeapons : sms::Mod {
 	}
 
 	// "Export all settings": every setting of the mod's menu, changed or not
-	char exportText[96] = "";
+	char exportText[200] = "";
 	double exportUntil  = -1.0;
 	void exportSettings()
 	{
@@ -389,6 +389,24 @@ struct FluddWeapons : sms::Mod {
 			info("settings exported: %s/%s", core().data_dir(handle()), name.c_str());
 		exportUntil = core().time() + 8.0;
 		audio().play_system_sound(name.empty() ? SMS_SOUND_CANCEL : SMS_SOUND_NEWS);
+	}
+
+	// "Import settings": the newest exported file's, set again
+	void importSettings()
+	{
+		std::string text;
+		const std::string name = exporting::read(&text, core().data_dir(handle()));
+		int changed            = 0;
+		const int had          = name.empty() ? 0 : preset.take(text, &changed);
+		if (name.empty())
+			snprintf(exportText, sizeof exportText, "No exported settings found on the desktop");
+		else if (!had)
+			snprintf(exportText, sizeof exportText, "No settings in %.100s", name.c_str());
+		else
+			snprintf(exportText, sizeof exportText, "Imported %.100s: %d settings, %d changed", name.c_str(), had, changed);
+		info("%s", exportText);
+		exportUntil = core().time() + 8.0;
+		audio().play_system_sound(had ? SMS_SOUND_NEWS : SMS_SOUND_CANCEL);
 	}
 
 	void toast(const char* text)
@@ -1205,6 +1223,10 @@ struct FluddWeapons : sms::Mod {
 			o.type      = SMS_OPTION_ACTION;
 			o.on_change = [](SmsMod*, const char*, void* user) { static_cast<FluddWeapons*>(user)->exportSettings(); };
 			o.user      = this;
+			config().add_option(handle(), &o);
+			o.key       = "import_settings";
+			o.label     = "Import settings (the newest exported file on the desktop)";
+			o.on_change = [](SmsMod*, const char*, void* user) { static_cast<FluddWeapons*>(user)->importSettings(); };
 			config().add_option(handle(), &o);
 		}
 		preset.addRow();

@@ -4,7 +4,7 @@ For the stable game with mod API 1.8 (launcher Stable 1.2.0 and newer). On an ol
 
 ## FLUDD Weapons 1.7.0
 
-- **Export all settings:** a button at the top of the mod's settings writes every setting, changed or not, to a text file on the desktop.
+- **Export all settings:** a button at the top of the mod's settings writes every setting, changed or not, to a text file on the desktop. **Import settings**, just under it, sets them again from the newest exported file there.
 - **Auto turning** (a setting, Off at first), in third person: the weapon on Mario's back can turn to where the camera looks and shoot that way (left and right, every direction, or only while shooting), and Mario can turn to enemies or to where the camera looks while he shoots.
 - **Auto aim** (a setting, Off at first): Lowest, Very light, Light, Normal or Strong. Shots, goop and the Chainsaw go to the enemy nearest where you aim, in first and third person. It finds the game's enemies and the ones other mods add, such as in Hell's Reckoning, Foreign Body and Dead Man's Noon. It goes with any auto turning. The Portal gun and FLUDD's plain water aim as before.
 
