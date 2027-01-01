@@ -60,7 +60,7 @@ const int kWeaponCount           = 11;
 const int kOrder[kWeaponCount]   = {0, 1, 2, 10, 3, 4, 5, 6, 7, 8, 9}; // D-pad right's order (their numbers are in the settings' names)
 // the keyboard keys a weapon can be chosen with (the menu's choices after None)
 const char* const kNumberKeys[]   = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"};
-const int kKeyDefaults[] = {1, 5, 4, 3, 7, 6, 8, 2, 9, 10, 11}; // each weapon's key (the menu's choice: 1..9, 10 for 0, 11 the key after it)
+const int kKeyDefaults[] = {1, 6, 4, 3, 8, 7, 11, 2, 10, 9, 5}; // each weapon's key (the menu's choice: 1..9, 10 for 0, 11 the key after it)
 const char* const kKeyChoices[]   = {"None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "The key after 0"};
 // the goop weapons: FLUDD's own stream, as fire or electric goop (R left to the game)
 bool isGoop(int w) { return w == W_FIRE_GOOP || w == W_ELECTRIC_GOOP || w == W_BLACK_GOOP || w == W_ICE_GOOP; }
@@ -320,7 +320,7 @@ struct FluddWeapons : sms::Mod {
 		snprintf(key, sizeof key, "weapon_on_%d", w);
 		if (setting("weapons_from_nozzles", 0) && !(unlocked & (1u << w))) // not picked up in this stage yet
 			return false;
-		return setting(key, 1) != 0;
+		return setting(key, w != 6) != 0; // (Black goop: off at first)
 	}
 
 	// Holding on to something (a fence, a ladder, a bar, a wire, a ceiling's net): no weapon.
@@ -542,7 +542,7 @@ struct FluddWeapons : sms::Mod {
 	// up (1, "rocket_key_launch"). The keyboard's key is player 1's; the controller's button anyone's.
 	int keyLaunchNow() const
 	{
-		const int pop = setting("rocket_air_pop", 0) ? 2 : 0;
+		const int pop = setting("rocket_air_pop", 1) ? 2 : 0;
 		if (!setting("rocket_key_launch", 1))
 			return pop;
 		const SmsPad p = pad(cur);
@@ -1005,34 +1005,34 @@ struct FluddWeapons : sms::Mod {
 		s.lift = 0.0f;
 		s.burst = 1.0f;
 		if (w == W_RIFLE) {
-			s.every    = (float)setting("rifle_rate", 10) / 10.0f;
+			s.every    = (float)setting("rifle_rate", 12) / 10.0f;
 			s.push     = (float)setting("rifle_push", 300) / 100.0f;
 			s.toDefeat = eng.brutal ? 1 : setting("rifle_defeat", 2); // (Brutal Mario: one hit)
-			s.water    = setting("rifle_water", 16);
+			s.water    = setting("rifle_water", 12);
 			s.hitSize  = (float)setting("rifle_hit", 100) / 100.0f;
 			s.dropSize = (float)setting(P().zoomed && inView ? "rifle_blob_scope" : inView ? "rifle_blob" : "rifle_blob_third", P().zoomed && inView ? 20 : 80) / 100.0f;
 		} else if (w == W_SMG) {
-			s.every    = (float)setting("smg_rate", 13) / 100.0f;
+			s.every    = (float)setting("smg_rate", 11) / 100.0f;
 			s.range    = (float)setting("smg_range", 60) / 30.0f; // (metres: its 3000 units at 30)
-			s.push     = (float)setting("smg_push", 90) / 100.0f;
+			s.push     = (float)setting("smg_push", 30) / 100.0f;
 			s.toDefeat = eng.brutal ? 2 : setting("smg_defeat", 6); // (Brutal Mario: two hits)
-			s.water    = setting("smg_water", 16);
-			s.hitSize  = (float)setting("smg_hit", 110) / 100.0f;
+			s.water    = setting("smg_water", 20);
+			s.hitSize  = (float)setting("smg_hit", 100) / 100.0f;
 			s.dropSize = (float)setting("smg_blob", 20) / 100.0f;
 		} else if (w == W_SHOTGUN) {
-			s.every    = (float)setting("shotgun_rate", 10) / 10.0f;
-			s.range    = (float)setting("shotgun_range", 40) / 30.0f; // (metres, as the Submachine gun's)
+			s.every    = (float)setting("shotgun_rate", 6) / 10.0f;
+			s.range    = (float)setting("shotgun_range", 60) / 30.0f; // (metres, as the Submachine gun's)
 			s.push     = (float)setting("shotgun_push", 300) / 100.0f;
 			s.toDefeat = eng.brutal ? 1 : setting("shotgun_defeat", 1);
 			s.water    = setting("shotgun_water", 24);
-			s.hitSize  = (float)setting("shotgun_hit", 100) / 100.0f;
-			s.dropSize = (float)setting("shotgun_blob", 40) / 100.0f;
-			s.pellets  = setting("shotgun_pellets", 7);
-			s.spread   = (float)setting("shotgun_spread", 100) / 100.0f;
+			s.hitSize  = (float)setting("shotgun_hit", 170) / 100.0f;
+			s.dropSize = (float)setting("shotgun_blob", 70) / 100.0f;
+			s.pellets  = setting("shotgun_pellets", 8);
+			s.spread   = (float)setting("shotgun_spread", 350) / 100.0f;
 		} else if (w == W_BAZOOKA) {
 			const bool down = !inView && thirdRocketDown();
 			const bool jump = inView ? rocketJumpOn() : down;
-			s.every    = (float)setting("bazooka_rate", 12) / 10.0f;
+			s.every    = (float)setting("bazooka_rate", 8) / 10.0f;
 			s.range    = (float)setting("bazooka_range", 100) / 100.0f;
 			s.toDefeat = eng.brutal ? 1 : setting("bazooka_defeat", 3);
 			s.water    = setting("bazooka_water", 60);
@@ -1099,7 +1099,7 @@ struct FluddWeapons : sms::Mod {
 		if (HELD_HAS(h, set_zoom) && h->set_zoom && P().bazookaView && !P().zoomed)
 			h->set_zoom(kNoZoom, SMS_ZOOM_FIRST_PERSON); // (into first person, its view as wide as ever)
 		else if (HELD_HAS(h, set_zoom) && h->set_zoom)
-			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 50) : chosen() == W_SHOTGUN ? setting("shotgun_zoom", 55) : setting("rifle_zoom", 25)) : 0.0f,
+			h->set_zoom(P().zoomed ? (float)(chosen() == W_SMG ? setting("smg_zoom", 50) : chosen() == W_SHOTGUN ? setting("shotgun_zoom", 70) : setting("rifle_zoom", 25)) : 0.0f,
 			            P().zoomed ? (P().zoomFromThird ? SMS_ZOOM_FIRST_PERSON : 0) | (scopeShown() ? SMS_ZOOM_SCOPE : 0) : 0);
 	}
 
@@ -1180,26 +1180,26 @@ struct FluddWeapons : sms::Mod {
 		preset.optionBool("weapon_on_3", "Bazooka on", true);
 		preset.optionBool("weapon_on_4", "Fire goop on", true);
 		preset.optionBool("weapon_on_5", "Electric goop on", true);
-		preset.optionBool("weapon_on_6", "Black goop on", true);
+		preset.optionBool("weapon_on_6", "Black goop on", false);
 		preset.optionBool("weapon_on_7", "Ice goop on", true);
 		preset.optionBool("weapon_on_8", "Portal gun on", true);
 		preset.optionBool("weapon_on_9", "Chainsaw on", true);
 		preset.optionBool("weapon_on_10", "Shotgun on", true);
 		preset.optionChoice("weapon_key_0", "Keyboard key for FLUDD", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 1);
-		preset.optionChoice("weapon_key_1", "Keyboard key for the Rifle", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 5);
+		preset.optionChoice("weapon_key_1", "Keyboard key for the Rifle", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 6);
 		preset.optionChoice("weapon_key_2", "Keyboard key for the Submachine gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 4);
 		preset.optionChoice("weapon_key_3", "Keyboard key for the Bazooka", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 3);
-		preset.optionChoice("weapon_key_4", "Keyboard key for Fire goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 7);
-		preset.optionChoice("weapon_key_5", "Keyboard key for Electric goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 6);
-		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 8);
+		preset.optionChoice("weapon_key_4", "Keyboard key for Fire goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 8);
+		preset.optionChoice("weapon_key_5", "Keyboard key for Electric goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 7);
+		preset.optionChoice("weapon_key_6", "Keyboard key for Black goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 11);
 		preset.optionChoice("weapon_key_7", "Keyboard key for Ice goop", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 2);
-		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 9);
-		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 10);
-		preset.optionChoice("weapon_key_10", "Keyboard key for the Shotgun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 11);
-		preset.optionChoice("hit_effect", "Hit effect (the burst where a shot hits an enemy)", std::vector<const char*>{"Off", "Small sparks", "One burst a shot", "Full (a burst for every pellet)"}, 3);
-		preset.optionChoice("auto_aim", "Auto aim (shots and goop go to the enemy nearest your aim)", std::vector<const char*>{"Off", "Lowest", "Very light", "Light", "Normal", "Strong"}, 0);
+		preset.optionChoice("weapon_key_8", "Keyboard key for the Portal gun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 10);
+		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 9);
+		preset.optionChoice("weapon_key_10", "Keyboard key for the Shotgun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 5);
+		preset.optionChoice("hit_effect", "Hit effect (the burst where a shot hits an enemy)", std::vector<const char*>{"Off", "Small sparks", "One burst a shot", "Full (a burst for every pellet)"}, 1);
+		preset.optionChoice("auto_aim", "Auto aim (shots and goop go to the enemy nearest your aim)", std::vector<const char*>{"Off", "Lowest", "Very light", "Light", "Normal", "Strong"}, 1);
 		preset.optionChoice("auto_turning", "Auto turning (third person)",
-		                    std::vector<const char*>{"Off", "Weapon left and right", "Weapon while shooting", "Weapon every direction", "Mario to enemies", "Weapon, and Mario to enemies", "Weapon and Mario to the camera"}, 0);
+		                    std::vector<const char*>{"Off", "Weapon left and right", "Weapon while shooting", "Weapon every direction", "Mario to enemies", "Weapon, and Mario to enemies", "Weapon and Mario to the camera"}, 3);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionNumber("chainsaw_time", "Chainsaw time to cut an enemy in half (tenths of a second)", 4, 1, 50, 1);
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
@@ -1222,38 +1222,38 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("smg_distance", "Submachine gun distance from the camera", 45, 30, 120, 5);
 		preset.optionNumber("shotgun_distance", "Shotgun distance from the camera", 50, 30, 120, 5);
 		preset.optionNumber("bazooka_distance", "Bazooka distance from the camera", 55, 30, 120, 5);
-		preset.optionNumber("rifle_rate", "Rifle fire rate (tenths of a second)", 10, 1, 100, 1);
+		preset.optionNumber("rifle_rate", "Rifle fire rate (tenths of a second)", 12, 1, 100, 1);
 		preset.optionNumber("rifle_push", "Rifle push (percent)", 300, 0, 400, 10);
 		preset.optionNumber("rifle_defeat", "Rifle shots to defeat", 2, 1, 10, 1);
-		preset.optionNumber("rifle_water", "Rifle water per shot", 16, 0, 200, 2);
+		preset.optionNumber("rifle_water", "Rifle water per shot", 12, 0, 200, 2);
 		preset.optionNumber("rifle_zoom", "Rifle zoom, D-pad up (field of view)", 25, 5, 60, 5);
 		preset.optionBool("rifle_scope", "Rifle sniper scope while zoomed", true);
 		preset.optionBool("mouse_zoom", "Right mouse button held zooms the Rifle, Submachine gun and Shotgun", true);
 		preset.optionBool("bazooka_first_person", "Right mouse button held with the Bazooka switches to first person", true);
 		preset.optionNumber("smg_zoom", "Submachine gun zoom (field of view)", 50, 10, 70, 5);
 		preset.optionBool("smg_sight", "Submachine gun red dot sight while zoomed", true);
-		preset.optionNumber("shotgun_zoom", "Shotgun zoom (field of view)", 55, 10, 70, 5);
+		preset.optionNumber("shotgun_zoom", "Shotgun zoom (field of view)", 70, 10, 70, 5);
 		preset.optionNumber("rifle_hit", "Rifle hit size (percent, how near it must pass an enemy)", 100, 20, 500, 10);
 		preset.optionNumber("rifle_blob", "Rifle blob size in first person (percent)", 80, 20, 400, 10);
 		preset.optionNumber("rifle_blob_scope", "Rifle blob size while zoomed (percent)", 20, 20, 400, 10);
 		preset.optionNumber("rifle_blob_third", "Rifle blob size in third person (percent)", 80, 20, 400, 10);
-		preset.optionNumber("smg_rate", "Submachine gun fire rate (hundredths of a second)", 13, 1, 100, 1);
+		preset.optionNumber("smg_rate", "Submachine gun fire rate (hundredths of a second)", 11, 1, 100, 1);
 		preset.optionNumber("smg_range", "Submachine gun range (metres)", 60, 5, 600, 5);
-		preset.optionNumber("smg_push", "Submachine gun push (percent, under 100 weaker than FLUDD)", 90, 0, 400, 10);
+		preset.optionNumber("smg_push", "Submachine gun push (percent, under 100 weaker than FLUDD)", 30, 0, 400, 10);
 		preset.optionNumber("smg_defeat", "Submachine gun shots to defeat", 6, 1, 10, 1);
-		preset.optionNumber("smg_water", "Submachine gun water per shot", 16, 0, 200, 2);
-		preset.optionNumber("smg_hit", "Submachine gun hit size (percent)", 110, 20, 500, 10);
+		preset.optionNumber("smg_water", "Submachine gun water per shot", 20, 0, 200, 2);
+		preset.optionNumber("smg_hit", "Submachine gun hit size (percent)", 100, 20, 500, 10);
 		preset.optionNumber("smg_blob", "Submachine gun blob size (percent)", 20, 20, 400, 10);
-		preset.optionNumber("shotgun_rate", "Shotgun fire rate (tenths of a second)", 10, 1, 100, 1);
-		preset.optionNumber("shotgun_pellets", "Shotgun pellets per shot", 7, 1, 8, 1);
-		preset.optionNumber("shotgun_spread", "Shotgun spread (percent)", 100, 0, 400, 10);
-		preset.optionNumber("shotgun_range", "Shotgun range (metres)", 40, 5, 600, 5);
+		preset.optionNumber("shotgun_rate", "Shotgun fire rate (tenths of a second)", 6, 1, 100, 1);
+		preset.optionNumber("shotgun_pellets", "Shotgun pellets per shot", 8, 1, 8, 1);
+		preset.optionNumber("shotgun_spread", "Shotgun spread (percent)", 350, 0, 400, 10);
+		preset.optionNumber("shotgun_range", "Shotgun range (metres)", 60, 5, 600, 5);
 		preset.optionNumber("shotgun_push", "Shotgun push (percent)", 300, 0, 400, 10);
 		preset.optionNumber("shotgun_defeat", "Shotgun shots to defeat", 1, 1, 10, 1);
 		preset.optionNumber("shotgun_water", "Shotgun water per shot", 24, 0, 200, 2);
-		preset.optionNumber("shotgun_hit", "Shotgun hit size (percent)", 100, 20, 500, 10);
-		preset.optionNumber("shotgun_blob", "Shotgun blob size (percent)", 40, 20, 400, 10);
-		preset.optionNumber("bazooka_rate", "Bazooka fire rate (tenths of a second)", 12, 1, 200, 1);
+		preset.optionNumber("shotgun_hit", "Shotgun hit size (percent)", 170, 20, 500, 10);
+		preset.optionNumber("shotgun_blob", "Shotgun blob size (percent)", 70, 20, 400, 10);
+		preset.optionNumber("bazooka_rate", "Bazooka fire rate (tenths of a second)", 8, 1, 200, 1);
 		preset.optionNumber("bazooka_push", "Bazooka push in first person (percent)", 200, 0, 400, 10);
 		preset.optionNumber("bazooka_push_third", "Bazooka push in third person (percent)", 800, 0, 1000, 10);
 		preset.optionNumber("bazooka_range", "Bazooka range (percent)", 100, 10, 100, 10);
@@ -1293,12 +1293,12 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("shoulder_aim_speed", "Shooter aim mouse speed (percent)", 100, 20, 300, 10);
 		preset.optionNumber("shoulder_aim_fov", "Shooter aim field of view (degrees)", 50, 30, 100, 1);
 		preset.optionChoice("shoulder_aim_invert", "Shooter aim inverted",
-		                    std::vector<const char*>(aim::kInvertNames, aim::kInvertNames + 4), 3);
+		                    std::vector<const char*>(aim::kInvertNames, aim::kInvertNames + 4), 0);
 		preset.optionNumber("shoulder_aim_crosshair_x", "Shooter aim crosshair left or right (percent, right is more)", -3, -50, 50, 1);
 		preset.optionChoice("shoulder_aim_crosshair_color", "Shooter aim crosshair color",
 		                    std::vector<const char*>(aim::kCrossNames, aim::kCrossNames + aim::kCrossCount), 8);
 		preset.optionBool("rocket_key_launch", "Bazooka rocket jump key shots launch enemies up", true);
-		preset.optionBool("rocket_air_pop", "Bazooka shots defeat enemies in the air at once", false);
+		preset.optionBool("rocket_air_pop", "Bazooka shots defeat enemies in the air at once", true);
 		preset.optionNumber("rocket_key_launch_height", "Bazooka rocket jump key launch height (percent)", 80, 10, 300, 10);
 		preset.optionNumber("rocket_jump_feet", "Rocket jump forward boost off your feet (percent)", 50, 0, 300, 10);
 		preset.optionNumber("rocket_jump_feet_third", "Rocket jump forward boost off your feet in third person (percent)", 30, 0, 300, 10);
@@ -1807,8 +1807,8 @@ struct FluddWeapons : sms::Mod {
 					}
 				}
 			}
-			autoAim.strength = setting("auto_aim", 0), autoAim.turnMario = marioTurns();
-			eng.hitEffect    = setting("hit_effect", 3);
+			autoAim.strength = setting("auto_aim", 1), autoAim.turnMario = marioTurns();
+			eng.hitEffect    = setting("hit_effect", 1);
 			eng.normalDefeat = setting("normal_defeat", 0) ? (float)setting("normal_defeat_time", 4) / 10.0f : 0.0f;
 			eng.looksTick(dt);
 			eng.looksDraw();
@@ -1901,7 +1901,7 @@ struct FluddWeapons : sms::Mod {
 			lastCamera = now;
 			dt = dt > 0.1f ? 0.1f : dt < 0.0f ? 0.0f : dt;
 			const bool can = setting("shoulder_aim", 1) && players() == 1 && !firstPerson() && playing && canFire() && !holding();
-			shoulder.invert = setting("shoulder_aim_invert", 3);
+			shoulder.invert = setting("shoulder_aim_invert", 0);
 			shoulder.fov    = (float)setting("shoulder_aim_fov", 50);
 			shoulder.straight = shotWeapon(chosen());
 			shoulder.crossX = setting("shoulder_aim_crosshair_x", -3) / 100.0f;
@@ -1988,7 +1988,7 @@ struct FluddWeapons : sms::Mod {
 	}
 	// "auto_turning": what turns by itself in third person
 	enum { TURN_OFF = 0, TURN_LEVEL, TURN_SHOOTING, TURN_WEAPON, TURN_MARIO, TURN_WEAPON_MARIO, TURN_ALL_CAMERA };
-	int turning() const { return setting("auto_turning", TURN_OFF); }
+	int turning() const { return setting("auto_turning", TURN_WEAPON); }
 	bool marioTurns() const { return turning() >= TURN_MARIO; }
 	void turnGun(int pl, int w)
 	{

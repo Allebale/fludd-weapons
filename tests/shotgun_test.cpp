@@ -53,6 +53,7 @@ int main()
 	api.core = c, api.models = m, api.held_fludd = h, api.player = p, api.water = w, api.actor = a, api.game = g, api.config = cf, api.audio = au;
 	FluddWeapons* mod = new FluddWeapons(nullptr, &api);
 	mod->eng.api = &api, mario.valid = 1, mario.health = 8;
+	conf["shotgun_pellets"] = 7, conf["shotgun_spread"] = 100;
 	// chosen: the D-pad's order, Shotgun after the Submachine gun
 	assert(kWeaponIds[10] == W_SHOTGUN && kOrder[3] == 10 && !strcmp(kWeaponNames[10], "Shotgun"));
 	for (int view = 0; view < 2; view++) {

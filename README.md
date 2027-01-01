@@ -5,7 +5,7 @@ A mod for the Super Mario Sunshine PC port: FLUDD fires a Rifle, a Submachine gu
 - D-pad left and right choose the weapon, R fires.
 - D-pad up zooms the Rifle, with a sniper scope.
 - The Bazooka's burst throws enemies and fruit, and rocket jumps you in first person while you hold Left Ctrl or Left Shift, as Team Fortress 2's crouch (or always, or never, in the settings).
-- Auto aim (`src/autoaim.h`; a setting, Off at first): shots, goop and the Chainsaw go to the enemy nearest where you aim, other mods' enemies too.
+- Auto aim (`src/autoaim.h`; a setting, Lowest at first): shots, goop and the Chainsaw go to the enemy nearest where you aim, other mods' enemies too.
 - Long range, Shadow Mario difficulty and every weapon's numbers are in the mod's settings.
 - Weapons made for bosses (a setting): Proto Piranha, Petey Piranha, Big Chain Chomp, Phantamanta
   and Eely-Mouth's teeth take a set number of Rifle, Submachine gun and Bazooka shots.

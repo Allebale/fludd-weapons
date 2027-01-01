@@ -4,8 +4,9 @@ For the stable game with mod API 1.8 (launcher Stable 1.2.0 and newer). On an ol
 
 ## FLUDD Weapons 1.7.0
 
-- **Auto turning** (a setting, Off at first), in third person: the weapon on Mario's back can turn to where the camera looks and shoot that way (left and right, every direction, or only while shooting), and Mario can turn to enemies or to where the camera looks while he shoots.
-- **Auto aim** (a setting, Off at first): Lowest, Very light, Light, Normal or Strong. Shots, goop and the Chainsaw go to the enemy nearest where you aim, in first and third person. It finds the game's enemies and the ones other mods add, such as in Hell's Reckoning, Foreign Body and Dead Man's Noon. It goes with any auto turning. The Portal gun and FLUDD's plain water aim as before.
+- **Auto turning** (a setting, Weapon every direction at first), in third person: the weapon on Mario's back can turn to where the camera looks and shoot that way (left and right, every direction, or only while shooting), and Mario can turn to enemies or to where the camera looks while he shoots.
+- **Auto aim** (a setting, Lowest at first): Lowest, Very light, Light, Normal or Strong. Shots, goop and the Chainsaw go to the enemy nearest where you aim, in first and third person. It finds the game's enemies and the ones other mods add, such as in Hell's Reckoning, Foreign Body and Dead Man's Noon. It goes with any auto turning. The Portal gun and FLUDD's plain water aim as before.
+- **New recommended settings:** many of the weapons' numbers, such as a faster Shotgun and Bazooka with a much wider Shotgun spread, a smaller hit effect, Shooter aim not inverted, and Bazooka shots defeat enemies in the air at once. Black goop is off at first. The number keys are in a new order: 5 Shotgun, 6 Rifle, 7 Electric goop, 8 Fire goop, 9 Chainsaw, 0 Portal gun and the key after 0 Black goop. What you have changed yourself stays as it is.
 
 ## FLUDD Weapons 1.6.1
 
