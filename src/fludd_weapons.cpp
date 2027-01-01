@@ -868,11 +868,17 @@ struct FluddWeapons : sms::Mod {
 				const float early = dn < 0.5f ? dn * 2.0f : 1.0f; // back first, so it turns behind the pack
 				const float slide = dn > 0.0f ? early * early * (3.0f - 2.0f * early) * downShift(which, B, L, off) : 0.0f;
 				const float back  = kick * wmodels::kKickBack[which] + slide,
-				            tilt  = kick * wmodels::kKickTilt[which] - ease * 1.5707963f;
+				            tiltDown = kick * wmodels::kKickTilt[which] - ease * 1.5707963f;
+				float round, up; // turned to where the camera looks
+				gunTurn(pl, L, &round, &up);
+				round *= 1.0f - ease, up *= 1.0f - ease;
+				const float tilt = tiltDown + up;
 				const float c = cosf(tilt), sn = sinf(tilt);
-				const float place[3][4] = {{1, 0, 0, off[0]},
-				                           {0, c, -sn, off[1] + py - (c * py - sn * pz) - back - py},
-				                           {0, sn, c, off[2] + pz - (sn * py + c * pz) - pz}};
+				const float cr = cosf(round), sr = sinf(round);
+				const float ahead = -(c * py - sn * pz) - back; // (from the pivot, before it is turned round)
+				const float place[3][4] = {{cr, -sr * c, sr * sn, off[0] - sr * ahead},
+				                           {sr, cr * c, -cr * sn, off[1] + cr * ahead},
+				                           {0, sn, c, off[2] - (sn * py + c * pz)}};
 				a.models->draw(bloody(packGun[which], bloodyPackGun[which]), SMS_FRAME_BACK_LEVEL, pl, place);
 				if (which == 3) { // its pump sliding, and the spent shell thrown out
 					const float k = wmodels::kPackK;
@@ -1202,6 +1208,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("melee_defeat", "Punches and kicks to defeat an enemy", 1, 1, 10, 1);
 		preset.optionNumber("melee_push", "Punch and kick push (percent)", 100, 0, 400, 10);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
+		preset.optionBool("gun_follows_camera", "Weapon packs turn and shoot where the camera looks (third person)", true);
 		preset.optionBool("third_person_models", "Weapon packs in place of FLUDD in third person", true);
 		preset.optionBool("boss_balance", "Weapons made for bosses, not Shadow Mario", true);
 		preset.optionBool("normal_defeat", "FLUDD can defeat enemies", false);
@@ -1759,11 +1766,13 @@ struct FluddWeapons : sms::Mod {
 				const SmsHeldFluddState s = state();
 				if (shotWeapon(w))
 					eng.setStats(w, shotSettings(w)); // (this player's view: first or third person's numbers)
+				turnGun(pl, w);
 				faceLock(pl, w, P().rHeld && fireNow);
 				eng.playerTurn(pl, shotWeapon(w) ? w : 0, P().rHeld && fireNow, s.first_person && s.held,
 				               eng.cur(w), eng.curSettings(w));
 				chainsaw.tick(pl, w == W_CHAINSAW && fireNow, w == W_CHAINSAW && P().rHeld && fireNow, t.dt);
 				fists.tick(pl);
+				showGun(pl, w, t.dt);
 				drawModels(pl, w, s);
 				if (isGoop(w) && P().rHeld && fireNow && autoAim.strength)
 					steerGoop(pl, w, s);
@@ -1881,6 +1890,8 @@ struct FluddWeapons : sms::Mod {
 
 		on<SmsEvCamera>(SMS_EV_CAMERA, [this](SmsEvCamera& c) {
 			cur = playerNow(); // each player's camera (co-op: the game runs as them)
+			camWay[cur & 1] = (shots::V(c.target) - shots::V(c.position)).unit();
+			camAt[cur & 1]  = core().time();
 			update();
 			cur = 0;
 			// the shoulder aim: single player, third person, while playing
@@ -1956,6 +1967,67 @@ struct FluddWeapons : sms::Mod {
 		return true;
 	}
 
+	// The pack's gun (third person, the packs on): turned to where the camera looks, every way round, up and down. The
+	// camera looks a little down at Mario as it follows him: that is level for the gun, and further down or up is as the
+	// camera has it. An enemy auto aim is on, or a shot just went to, comes before it.
+	shots::V camWay[2];
+	double camAt[2] = {-10, -10};
+	struct Gun {
+		bool on = false; // shown turned
+		shots::V way;    // shown now (the world)
+	};
+	Gun guns[2];
+	static shots::V gunWayOf(const shots::V& cam)
+	{
+		const float k = 57.29578f, flat = sqrtf(cam.x * cam.x + cam.z * cam.z);
+		const float down = -atan2f(cam.y, fmaxf(flat, 1e-4f)) * k; // degrees
+		const float p    = down > 45.0f ? -down : down > 12.0f ? -(down - 12.0f) * (45.0f / 33.0f) : down < 2.0f ? 2.0f - down : 0.0f;
+		const float yaw  = atan2f(cam.x, cam.z), c = cosf(p / k);
+		return shots::V(sinf(yaw) * c, sinf(p / k), cosf(yaw) * c);
+	}
+	void turnGun(int pl, int w)
+	{
+		pl &= 1;
+		eng.gunWay[pl].on = shotWeapon(w) && !firstPerson() && setting("gun_follows_camera", 1) && setting("third_person_models", 1)
+		                    && camWay[pl].len() > 0.5f && core().time() - camAt[pl] < 0.5;
+		if (eng.gunWay[pl].on)
+			eng.gunWay[pl].way = gunWayOf(camWay[pl]);
+	}
+	void showGun(int pl, int w, float dt) // after this tick's shot
+	{
+		pl &= 1;
+		Gun& g = guns[pl];
+		if (!eng.gunWay[pl].on) {
+			g.on = false;
+			return;
+		}
+		shots::V want = eng.gunWay[pl].way;
+		const shots::Engine::Player& ep = eng.players[pl];
+		const autoaim::AutoAim::Lock& k = autoAim.locks[pl];
+		if (pl == 0 && eng.aimOn) // the shoulder aim: to its crosshair
+			want = eng.aimWay.unit();
+		else if (P().rHeld && ep.shotWeapon == w && eng.time - ep.shotAt < eng.cur(w).every + 0.15 && (k.any || ep.shotWay.dot(want) > 0.7f))
+			want = ep.shotWay;
+		if (!g.on)
+			g.on = true, g.way = want;
+		// turned round level and up or down apart, so it never goes over the top
+		const float s    = 1.0f - expf(-20.0f * dt);
+		const float yaw  = atan2f(g.way.x, g.way.z), up = asinf(fmaxf(-1.0f, fminf(1.0f, g.way.y)));
+		const float yaw2 = yaw + remainderf(atan2f(want.x, want.z) - yaw, 6.2831853f) * s, up2 = up + (asinf(fmaxf(-1.0f, fminf(1.0f, want.y))) - up) * s;
+		g.way = shots::V(sinf(yaw2) * cosf(up2), sinf(up2), cosf(yaw2) * cosf(up2));
+	}
+	// that way in the pack's level frame (x right, y ahead, z up): how far round and up (radians)
+	void gunTurn(int pl, const float L[3][4], float* round, float* up) const
+	{
+		*round = *up = 0.0f;
+		const Gun& g = guns[pl & 1];
+		if (!g.on)
+			return;
+		const float x = L[0][0] * g.way.x + L[1][0] * g.way.y + L[2][0] * g.way.z, y = L[0][1] * g.way.x + L[1][1] * g.way.y + L[2][1] * g.way.z,
+		            z = L[0][2] * g.way.x + L[1][2] * g.way.y + L[2][2] * g.way.z;
+		*round = atan2f(-x, y), *up = atan2f(z, sqrtf(x * x + y * y));
+	}
+
 	// Third person without the shoulder aim, R held: the enemy to shoot at round him, and he is turned to it (he still walks
 	// where the stick says)
 	struct Turned {
@@ -1978,7 +2050,11 @@ struct FluddWeapons : sms::Mod {
 			ways.face = t.on ? (autoAim.ahead() ? t.start : t.yaw) : m.yaw, ways.cam = 0, ways.haveCam = false;
 			SmsCamera c = SmsCamera();
 			c.size = sizeof c;
-			if (players() == 1 && !autoAim.ahead() && api().camera && api().camera->get && api().camera->get(&c) && c.valid)
+			if (eng.gunWay[pl & 1].on) { // (his gun points where the camera looks)
+				ways.cam = autoaim::AutoAim::yawOf(eng.gunWay[pl & 1].way), ways.haveCam = true;
+				if (autoAim.ahead())
+					ways.face = ways.cam;
+			} else if (players() == 1 && !autoAim.ahead() && api().camera && api().camera->get && api().camera->get(&c) && c.valid)
 				ways.cam = autoaim::AutoAim::yawOf(shots::V(c.target) - shots::V(c.position)), ways.haveCam = true;
 			const shots::V eye(m.position.x, m.position.y + 100.0f, m.position.z);
 			float reach = w == W_RIFLE ? 4000.0f : isGoop(w) ? 1300.0f : 3000.0f;

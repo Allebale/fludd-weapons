@@ -238,5 +238,33 @@ int main()
 	const long a1 = asked;
 	shoot(shots::SMG, false, 5);
 	printf("asked %ld and %ld times, %.2f ms both\n", a1, asked - a1, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() * 1000);
+	// the pack's gun turned to where the camera looks: shots go there, whichever way Mario faces, and its model too
+	foes.clear(), hits.clear(), mario.yaw = 0;
+	for (int yaw = -180; yaw < 180; yaw += 30)
+		for (int up = -70; up <= 40; up += 10) {
+			const shots::V cam(sinf(yaw / 57.29578f) * cosf(up / 57.29578f), sinf(up / 57.29578f), cosf(yaw / 57.29578f) * cosf(up / 57.29578f));
+			now += 2, mod->camWay[0] = cam, mod->camAt[0] = now;
+			hs = SmsHeldFluddState(), hs.size = sizeof hs;
+			mod->turnGun(0, shots::SMG);
+			assert(mod->eng.gunWay[0].on);
+			const shots::V want = mod->eng.gunWay[0].way;
+			assert(fabsf(remainderf(atan2f(want.x, want.z) * 57.29578f - yaw, 360)) < 0.1f && (up > -12 && up < -2 ? want.y == 0 : up <= -50 ? want.dot(cam) > 0.9999f : want.dot(cam) > 0.97f));
+			assert(shoot(shots::SMG, false, 0).dot(want) > 0.999f);
+			mod->P().rHeld = false;
+			for (int i = 0; i < 40; i++)
+				mod->showGun(0, shots::SMG, 1 / 30.0f);
+			const float face = 0.7f, L[3][4] = {{-cosf(face), sinf(face), 0, 0}, {0, 0, 1, 0}, {sinf(face), cosf(face), 0, 0}}; // (Mario turned 40 degrees: right, ahead, up)
+			float round, tilt;
+			mod->gunTurn(0, L, &round, &tilt);
+			const float q[3] = {-sinf(round) * cosf(tilt), cosf(round) * cosf(tilt), sinf(tilt)}; // place's second column: the barrel
+			const shots::V shown(L[0][0] * q[0] + L[0][1] * q[1] + L[0][2] * q[2], L[1][0] * q[0] + L[1][1] * q[1] + L[1][2] * q[2], L[2][0] * q[0] + L[2][1] * q[1] + L[2][2] * q[2]);
+			assert(shown.dot(want) > 0.999f);
+		}
+	// an enemy near where it points is shot, one Mario faces is not (auto aim off)
+	now += 2, mod->camWay[0] = shots::V(1, -0.1f, 0).unit(), mod->camAt[0] = now, mod->turnGun(0, shots::SMG);
+	foes.push_back({{0, 30, 1000}, 40, 160}), foes.push_back({{1000, 30, 200}, 40, 160});
+	assert(off(shoot(shots::SMG, false, 0), shots::V(1000, 110, 200)) < 1.5f);
+	conf["gun_follows_camera"] = 0, mod->turnGun(0, shots::SMG);
+	assert(!mod->eng.gunWay[0].on && off(shoot(shots::SMG, false, 0), shots::V(0, 110, 1000)) < 1.5f);
 	puts("ok");
 }

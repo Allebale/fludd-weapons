@@ -194,6 +194,7 @@ struct Engine {
 		bool bazookaSeen = false;
 		int told = -1;             // the weapon last logged as fired
 		double shotAt = -10;       // its last shot (the pack's gun kicks back)
+		V shotWay;                 // and the way it went
 		int shotWeapon = 0;
 		SmsObject rifleAim = 0;    // the rifle's last shot: what it was aimed at, and where the aim met it
 		V rifleAt;
@@ -416,7 +417,14 @@ struct Engine {
 
 	// In third person (FLUDD on his back): the aim from about his shoulders the way he faces, or at
 	// the nearest small enemy a little to either side of that
-	bool thirdView(int weapon, V* eye, V* f)
+	// The pack's gun turned to where the player's camera looks ("gun_follows_camera"): the way it points (a unit vector)
+	// for each player; not `on`: ahead of Mario
+	struct GunWay {
+		bool on = false;
+		V way;
+	};
+	GunWay gunWay[2];
+	bool thirdView(int weapon, V* eye, V* f, int player = -1)
 	{
 		SmsPlayer m = SmsPlayer();
 		m.size      = sizeof m;
@@ -429,7 +437,8 @@ struct Engine {
 			return true;
 		}
 		const float a = m.yaw * (3.14159265f / 180.0f);
-		const V fwd(sinf(a), 0.0f, cosf(a));
+		const bool gun = player >= 0 && gunWay[player & 1].on;
+		const V fwd    = gun ? gunWay[player & 1].way : V(sinf(a), 0.0f, cosf(a));
 		*eye = V(m.position.x, m.position.y + 100.0f, m.position.z);
 		*f   = fwd;
 		const float kNear = weapon == RIFLE ? 4000.0f : 3000.0f, kCone = weapon == RIFLE ? 0.77f : 0.87f;
@@ -446,7 +455,8 @@ struct Engine {
 				continue;
 			const V d        = c - *eye;
 			const float flat = sqrtf(d.x * d.x + d.z * d.z);
-			if (flat < 1.0f || flat > best || (d.x * fwd.x + d.z * fwd.z) / flat < kCone || fabsf(d.y) > 600.0f)
+			const float cs   = gun ? d.dot(fwd) / fmaxf(d.len(), 1.0f) : (d.x * fwd.x + d.z * fwd.z) / (flat > 1.0f ? flat : 1.0f);
+			if (flat < 1.0f || flat > best || cs < kCone || (!gun && fabsf(d.y) > 600.0f))
 				continue;
 			best = flat, to = d, found = true;
 		}
@@ -471,7 +481,7 @@ struct Engine {
 		SmsVec3 se, sf;
 		if (inView && h && h->size >= offsetof(SmsHeldFluddApi, aim) + sizeof(void*) && h->aim && h->aim(&se, &sf))
 			eye = V(se), f = V(sf);
-		else if (!thirdView(weapon, &eye, &f))
+		else if (!thirdView(weapon, &eye, &f, player))
 			return false;
 		pl.ready = time + k.every;
 		const uint32_t number = nextShot++;
@@ -599,6 +609,7 @@ struct Engine {
 		if (brutal && ((weapon == RIFLE && playClip(rifleClip, 1.0f)) || (weapon == SHOTGUN && guns && brutalVolume > 0 && playClip(shotgunClip, 1.0f)) || (weapon == SMG && playSmg(k.every))))
 			pl.soundUntil = time; // Brutal Mario's gunshot, not the spray's sound (the Shotgun's only while it fires bullets)
 		pl.shotAt     = time;
+		pl.shotWay    = way;
 		pl.shotWeapon = weapon;
 		if (weapon == BAZOOKA) {
 			pl.bazookaShot = shot;
