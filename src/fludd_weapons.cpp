@@ -12,7 +12,6 @@
 // (held_fludd->pose). It and the First Person mod read each other through held_fludd's get_state.
 #include <sms_mod.hpp>
 #include "recommended_preset.h"
-#include "export_settings.h"
 #include "shots.h"
 #include "models.h"
 #include "sight.h"
@@ -365,48 +364,6 @@ struct FluddWeapons : sms::Mod {
 		if (!api().player->get(&m) || !m.has_fludd || m.on_yoshi || m.current_nozzle != 0)
 			return 0;
 		return chosen();
-	}
-
-	// "Export all settings": every setting of the mod's menu, changed or not
-	char exportText[200] = "";
-	double exportUntil  = -1.0;
-	void exportSettings()
-	{
-		int changed            = 0;
-		const std::string list = preset.listed(&changed);
-		const char* version    = core().mod_info ? core().mod_info(handle(), "version") : nullptr;
-		const std::string text = std::string("FLUDD Weapons ") + (version ? version : "") + ", all settings\r\n" + std::to_string(preset.count()) + " settings, "
-		                         + std::to_string(changed) + " changed from the recommended\r\n\r\n" + list;
-		bool desktop           = false;
-		const std::string name = exporting::write(text, core().data_dir(handle()), &desktop);
-		if (name.empty())
-			snprintf(exportText, sizeof exportText, "The settings could not be exported");
-		else
-			snprintf(exportText, sizeof exportText, desktop ? "Exported to the desktop: %s" : "Exported to the mod's data folder: %s", name.c_str());
-		if (name.empty() || desktop)
-			info("%s", exportText);
-		else
-			info("settings exported: %s/%s", core().data_dir(handle()), name.c_str());
-		exportUntil = core().time() + 8.0;
-		audio().play_system_sound(name.empty() ? SMS_SOUND_CANCEL : SMS_SOUND_NEWS);
-	}
-
-	// "Import settings": the newest exported file's, set again
-	void importSettings()
-	{
-		std::string text;
-		const std::string name = exporting::read(&text, core().data_dir(handle()));
-		int changed            = 0;
-		const int had          = name.empty() ? 0 : preset.take(text, &changed);
-		if (name.empty())
-			snprintf(exportText, sizeof exportText, "No exported settings found on the desktop");
-		else if (!had)
-			snprintf(exportText, sizeof exportText, "No settings in %.100s", name.c_str());
-		else
-			snprintf(exportText, sizeof exportText, "Imported %.100s: %d settings, %d changed", name.c_str(), had, changed);
-		info("%s", exportText);
-		exportUntil = core().time() + 8.0;
-		audio().play_system_sound(had ? SMS_SOUND_NEWS : SMS_SOUND_CANCEL);
 	}
 
 	void toast(const char* text)
@@ -1215,20 +1172,6 @@ struct FluddWeapons : sms::Mod {
 			core().log(handle(), SMS_LOG_WARN, "this game is too old for this FLUDD Weapons: it needs mod API 1.8. Update the game, or use FLUDD Weapons 1.0.3");
 			return 1;
 		}
-		{ // a button, first of all: every setting as it is now, in a text file
-			SmsOption o = SmsOption();
-			o.size      = sizeof o;
-			o.key       = "export_settings";
-			o.label     = "Export all settings (a text file on the desktop)";
-			o.type      = SMS_OPTION_ACTION;
-			o.on_change = [](SmsMod*, const char*, void* user) { static_cast<FluddWeapons*>(user)->exportSettings(); };
-			o.user      = this;
-			config().add_option(handle(), &o);
-			o.key       = "import_settings";
-			o.label     = "Import settings (the newest exported file on the desktop)";
-			o.on_change = [](SmsMod*, const char*, void* user) { static_cast<FluddWeapons*>(user)->importSettings(); };
-			config().add_option(handle(), &o);
-		}
 		preset.addRow();
 		preset.optionBool("weapons", "FLUDD weapons, D-pad left and right", true);
 		preset.optionBool("weapons_from_nozzles", "Weapons picked up in each level (nozzles, coins, fire, shocks and more)", false);
@@ -1976,14 +1919,6 @@ struct FluddWeapons : sms::Mod {
 			}
 		});
 		on<SmsEvDraw>(SMS_EV_DRAW, [this](SmsEvDraw& d) {
-			if (core().time() < exportUntil) { // anywhere: the title screen too
-				const float ew = draw().text_width(14, exportText) + 20;
-				SmsRect er;
-				if (draw().hud_slot(handle(), SMS_ANCHOR_TOP, ew, 26, &er)) {
-					draw().rect(er.x, er.y, er.w, er.h, SMS_RGBA(0, 0, 0, 200));
-					draw().text(er.x + 10, er.y + 6, 14, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, exportText);
-				}
-			}
 			if (d.mode != SMS_MODE_STAGE)
 				return;
 			drawScope(); // (co-op: each player's in their half)
