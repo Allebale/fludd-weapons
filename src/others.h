@@ -7,7 +7,7 @@
 //                            round. A mod with an enemy in the way sets hit to 1 and at to where, unless
 //                            hit is 1 already with an `at` nearer `from` (dist: how far along). Then told
 //                            again with sure 1 for the nearest one only: the mod whose hit it is (id, any
-//                            number of its own given back) hurts the enemy.
+//                            number of its own given back) hurts the enemy. Auto aim asks the same way with share 0.
 //   "fludd-weapons.blast"    Blast: the Bazooka's burst; every enemy within `radius` of `at` is hurt. Add
 //                            to `hits` for each (a burst that hurts one can cost Mario no health).
 //   "fludd-weapons.goop_at"  GoopAt, asked by the other mod: which goop is on the ground at `at`.
@@ -35,7 +35,8 @@ struct Shot {
 	int hit; // out
 	SmsVec3 at;
 	float dist;
-	uint32_t owner; // out: any number that tells the other mod's enemy, and which mod (make it unlikely)
+	uint32_t owner; // out: any number that tells the other mod's enemy, and which mod (make it unlikely). Auto aim
+	                // (autoaim.h) leaves it alone when its second byte is 0x40 (a body lying there) or 0x60 (a wall, a button)
 };
 
 struct Blast {

@@ -1,0 +1,200 @@
+// Auto aim against a made-up game: the game's enemies and another mod's (the real weapon_hits.h of a level mod, given
+// as argument to the compiler): g++ -std=c++11 -O1 -w -Isdk/include -DHITS='"<mod>/src/weapon_hits.h"' tests/auto_aim_test.cpp src/first_person_link.cpp -ldl
+#define private public
+#include "../src/fludd_weapons.cpp"
+#include HITS
+#undef NDEBUG
+#include <assert.h>
+#include <chrono>
+#include <map>
+struct Foe { SmsVec3 p; float r, h; };
+static std::vector<Foe> foes;
+static std::vector<SmsWaterDrop> drops;
+static std::map<std::string, int> conf;
+static SmsHeldFluddState hs;
+static SmsPlayer mario;
+static double now = 100;
+static SmsVec3 look = {0, 0, 1};
+static float wallZ = 0; // a wall across the whole stage there (0 none)
+static WeaponHits hits;
+static long asked;
+static int h_state(SmsHeldFluddState* s) { *s = hs; return 1; }
+static int p_get(SmsPlayer* p) { *p = mario; return 1; }
+static int one() { return 1; }
+static int nothing() { return 0; }
+static int w_nozzle(int, SmsWaterDrop* d) { *d = SmsWaterDrop(); d->size = sizeof *d; d->position.y = 90; d->velocity.z = 20; d->alive = 60; d->drop_size = 1; d->hit_radius = d->hit_height = 20; d->attack = 1; return 1; }
+static int w_emit(const SmsWaterDrop* d) { drops.push_back(*d); return (int)drops.size() - 1; }
+static int w_count() { return (int)drops.size(); }
+static int w_get(int i, SmsWaterDrop* d) { *d = drops[i]; return 1; }
+static int w_set(int i, const SmsWaterDrop* d) { drops[i] = *d; return 1; }
+static int h_aim(SmsVec3* e, SmsVec3* f) { *e = SmsVec3(); e->y = 110; *f = look; return 1; }
+static int a_near(const SmsVec3* p, float r, uint32_t, SmsObject* o, int most)
+{
+	int n = 0;
+	for (size_t i = 0; i < foes.size(); i++) {
+		if ((shots::V(foes[i].p) - shots::V(*p)).len() > r)
+			continue;
+		if (n < most)
+			o[n] = (SmsObject)(i + 1);
+		n++;
+	}
+	return n;
+}
+static uint32_t a_flags(SmsObject) { return SMS_ACTOR_FLAG_SMALL_ENEMY; }
+static int a_size(SmsObject o, float* r, float* h) { *r = foes[(size_t)o - 1].r, *h = foes[(size_t)o - 1].h; return 1; }
+static int g_pos(SmsObject o, SmsVec3* p) { *p = foes[(size_t)o - 1].p; return 1; }
+static int g_ray(const SmsVec3* a, const SmsVec3* b, SmsVec3* hit)
+{
+	if (wallZ <= 0 || (a->z < wallZ) == (b->z < wallZ))
+		return 0;
+	const float t = (wallZ - a->z) / (b->z - a->z);
+	if (hit)
+		hit->x = a->x + (b->x - a->x) * t, hit->y = a->y + (b->y - a->y) * t, hit->z = wallZ;
+	return 1;
+}
+static int c_int(SmsMod*, const char* k, int d) { return conf.count(k) ? conf[k] : d; }
+static void c_log(SmsMod*, int, const char*, ...) {}
+static const char* c_dir(SmsMod*) { return "mod"; }
+static double c_time() { return now; }
+static int c_emit(SmsMod*, uint32_t id, void* d, uint32_t n) { if (id == 77 && n >= sizeof(WeaponHits::Shot)) asked++, hits.onShot(*(WeaponHits::Shot*)d, now); return 1; }
+
+static FluddWeapons* mod;
+static shots::V shoot(int w, bool view, int strength)
+{
+	hs = SmsHeldFluddState(), hs.size = sizeof hs, hs.first_person = view, hs.held = view;
+	mod->autoAim.strength = strength;
+	const shots::Settings s = mod->shotSettings(w);
+	mod->eng.setStats(w, s);
+	now += 2, mod->eng.time = now;
+	for (size_t i = 0; i < hits.targets.size(); i++)
+		hits.targets[i].seen = now;
+	drops.clear();
+	assert(mod->eng.fire(0, w, mod->eng.cur(w), s, view) && !drops.empty());
+	shots::V sum;
+	for (size_t i = 0; i < drops.size(); i++)
+		sum = sum + shots::V(drops[i].velocity).unit();
+	return sum.unit();
+}
+static float off(const shots::V& way, const shots::V& at) { return acosf(fminf(1.0f, way.dot((at - shots::V(0, 90, 0)).unit()))) * 57.3f; }
+static void other(uint32_t id, float x, float y, float z) { hits.take(id, x, y, z, 45, 0, 160, 0, now, 1e9f); }
+
+int main()
+{
+	setvbuf(stdout, nullptr, _IOLBF, 0);
+	static uint64_t mem[12][512];
+	for (int i = 0; i < 12; i++) for (int k = 0; k < 512; k++) mem[i][k] = (uint64_t)(size_t)nothing;
+	static SmsApi api;
+	api.size = sizeof api;
+	SmsCoreApi* c = (SmsCoreApi*)mem[0]; SmsModelApi* m = (SmsModelApi*)mem[1]; SmsHeldFluddApi* h = (SmsHeldFluddApi*)mem[2]; SmsPlayerApi* p = (SmsPlayerApi*)mem[3];
+	SmsWaterApi* w = (SmsWaterApi*)mem[4]; SmsActorApi* a = (SmsActorApi*)mem[5]; SmsGameApi* g = (SmsGameApi*)mem[6]; SmsConfigApi* cf = (SmsConfigApi*)mem[7];
+	c->size = sizeof *c, m->size = sizeof *m, h->size = sizeof *h, p->size = sizeof *p, w->size = sizeof *w, a->size = offsetof(SmsActorApi, kind), g->size = sizeof *g, cf->size = sizeof *cf;
+	c->mod_dir = (decltype(c->mod_dir))c_dir, c->log = (decltype(c->log))c_log, c->time = c_time, c->emit = (decltype(c->emit))c_emit, cf->get_int = (decltype(cf->get_int))c_int;
+	h->magic = SMS_HELD_FLUDD_MAGIC, h->get_state = (decltype(h->get_state))h_state, h->aim = (decltype(h->aim))h_aim;
+	p->get = (decltype(p->get))p_get;
+	w->nozzle_drop = (decltype(w->nozzle_drop))w_nozzle, w->emit = (decltype(w->emit))w_emit, w->count = (decltype(w->count))w_count, w->get = (decltype(w->get))w_get, w->set = (decltype(w->set))w_set, w->use = (decltype(w->use))one;
+	a->near = (decltype(a->near))a_near, a->flags = (decltype(a->flags))a_flags, a->hit_size = (decltype(a->hit_size))a_size;
+	g->ray = (decltype(g->ray))g_ray, g->object_position = (decltype(g->object_position))g_pos;
+	api.core = c, api.models = m, api.held_fludd = h, api.player = p, api.water = w, api.actor = a, api.game = g, api.config = cf;
+	mem[9][0] = 2000, api.input = (const SmsInputApi*)mem[9];
+	mod = new FluddWeapons(nullptr, &api);
+	mod->eng.api = &api, mario.valid = 1, mario.health = 8;
+	mod->load();
+	mod->eng.api = &api, mod->others.shotEvent = 77;
+	conf["shotgun_spread"] = 0;
+	static const int guns[4] = {shots::SHOTGUN, shots::RIFLE, shots::BAZOOKA, shots::SMG};
+	static const float half[4] = {0, 3, 7, 13};
+	for (int q = 0; q < 2; q++) // the game's enemy, another mod's
+		for (int i = 0; i < 4; i++)
+			for (int s = 0; s < 4; s++)
+				for (int deg = 0; deg <= 20; deg += 5) {
+					const float x = 1000 * tanf(deg / 57.3f);
+					foes.clear(), hits.clear();
+					if (q == 0)
+						foes.push_back({{x, 30, 1000}, 40, 160});
+					else
+						other(1, x, 30, 1000);
+					const shots::V way = shoot(guns[i], true, s);
+					const float o = off(way, shots::V(x, 110, 1000));
+					const float edge = deg - atan2f(q ? 45 : 40, 1000) * 57.3f;
+					if (s && deg && edge < half[s] - 0.6f)
+						o < 1.2f ? 0 : printf("MISS  mod %d gun %d strength %d, %d degrees off: %.1f from it\n", q, guns[i], s, deg, o), assert(o < 1.2f);
+					if (!s || edge > half[s] + 2.5f) // left as it was aimed (the Rifle has its own small help)
+						assert(way.z > 0.998f || (guns[i] == shots::RIFLE && deg < 6));
+				}
+	puts("first person ok");
+	// third person, no crosshair: 30 degrees to the side, higher up
+	for (int q = 0; q < 2; q++)
+		for (int i = 0; i < 4; i++) {
+			foes.clear(), hits.clear();
+			if (q == 0)
+				foes.push_back({{577, 230, 1000}, 40, 160});
+			else
+				other(1, 577, 230, 1000);
+			const shots::V at(577, 310, 1000);
+			const float normal = off(shoot(guns[i], false, 2), at);
+			printf("third person, mod %d gun %d: %.1f off\n", q, guns[i], normal);
+			assert(normal < 2.0f);
+			if (q)
+				assert(off(shoot(guns[i], false, 0), at) > 20);
+		}
+	// behind a wall: left alone; a body on the ground and a wall's button too; the nearer to the aim of two
+	foes.clear(), hits.clear(), other(1, 100, 30, 1000), wallZ = 500;
+	assert(shoot(shots::SMG, true, 3).x < 0.01f);
+	wallZ = 0, hits.clear(), other(0x400001, 100, 30, 1000), other(0x600002, -100, 30, 1000);
+	assert(fabsf(shoot(shots::SMG, true, 3).x) < 0.01f);
+	hits.clear(), other(1, 180, 30, 1000), other(2, -100, 30, 1000);
+	assert(off(shoot(shots::SMG, true, 3), shots::V(-100, 110, 1000)) < 1.5f);
+	foes.push_back({{70, 30, 1000}, 20, 160});
+	assert(off(shoot(shots::SMG, true, 3), shots::V(70, 110, 1000)) < 1.5f);
+	// one he is on already, aimed at its head: his own aim kept
+	foes.clear(), hits.clear(), other(1, 10, 30, 1000), look = shots::V(0, 0.06f, 1).unit().s();
+	assert(shoot(shots::SMG, true, 3).y > 0.06f);
+	look = shots::V(0, 0, 1).s();
+	// a dead one rolling about: left alone
+	foes.push_back({{100, 30, 1000}, 40, 160}), hits.clear(), mod->autoAim.died((SmsObject)1);
+	assert(shoot(shots::SMG, true, 3).x < 0.01f);
+	now += 20;
+	// the rocket jump at his feet: left alone
+	look = shots::V(0, -0.9f, 0.4f).unit().s(), foes[0] = {{0, -200, 300}, 40, 160};
+	assert(shoot(shots::BAZOOKA, true, 3).y < -0.85f);
+	look = shots::V(0, 0, 1).s();
+	// the Chainsaw: to the one beside him
+	for (int q = 0; q < 2; q++) {
+		foes.clear(), hits.clear();
+		if (q) other(1, 120, 0, 160); else foes.push_back({{120, 0, 160}, 40, 100});
+		shots::V way(0, 0, 1);
+		mod->autoAim.strength = 2;
+		const bool got = mod->autoAim.beside(0, shots::V(0, 0, 0), &way);
+		printf("chainsaw, mod %d: %d, %.2f\n", q, got, way.x);
+		assert(got && way.x > 0.4f && way.x < 0.8f);
+		mod->autoAim.strength = 0, way = shots::V(0, 0, 1);
+		assert(!mod->autoAim.beside(0, shots::V(0, 0, 0), &way) && way.x == 0);
+	}
+	// a goop weapon's stream: the drops just out of the nozzle bent to it, those on their way not
+	for (int q = 0; q < 2; q++) {
+		foes.clear(), hits.clear(), drops.clear();
+		now += 2, mod->eng.time = now;
+		if (q) other(1, 60, 0, 600); else foes.push_back({{60, 0, 600}, 40, 160});
+		for (int i = 0; i < 2; i++) {
+			SmsWaterDrop d;
+			w_nozzle(0, &d), d.position.z = i ? 300 : 20, d.tag = goop::tagOf(0, 5);
+			drops.push_back(d);
+		}
+		mod->autoAim.strength = 2, hs.first_person = hs.held = 1;
+		printf("goop of its own: %d\n", (int)mod->ownGoop());
+		mod->steerGoop(0, 5, hs);
+		const shots::V v(drops[0].velocity);
+		printf("goop, mod %d: %.2f %.2f %.2f\n", q, v.x, v.y, v.z);
+		assert(v.x > 1 && v.x < 3.5f && fabsf(v.len() - 20) < 0.1f && drops[1].velocity.x == 0);
+	}
+	// what it costs with 60 of another mod's about, none within the cone
+	hits.clear(), foes.clear();
+	for (int i = 0; i < 60; i++) other(1 + i, 100.0f * i, 30, -1000);
+	asked = 0;
+	const std::chrono::steady_clock::time_point t = std::chrono::steady_clock::now();
+	shoot(shots::SMG, true, 3);
+	const long a1 = asked;
+	shoot(shots::SMG, false, 3);
+	printf("asked %ld and %ld times, %.2f ms both\n", a1, asked - a1, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() * 1000);
+	puts("ok");
+}

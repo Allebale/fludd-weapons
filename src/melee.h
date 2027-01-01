@@ -240,6 +240,8 @@ struct Fists {
 			c->o = 0, c->hits = 0;
 			api()->core->log(eng->mod, SMS_LOG_INFO, "an enemy made a corpse by a %s (Brutal Mario)", kick ? "kick" : "punch");
 			api()->core->emit(eng->mod, eng->corpseEvent, &body, sizeof body);
+			if (eng->autoDied)
+				eng->autoDied(eng->autoCtx, o);
 			return;
 		}
 		const bool walks = (api()->actor->flags(o) & SMS_ACTOR_FLAG_WALKS) != 0;

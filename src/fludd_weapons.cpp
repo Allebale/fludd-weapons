@@ -17,6 +17,7 @@
 #include "sight.h"
 #include "goop.h"
 #include "others.h"
+#include "autoaim.h"
 #include "melee.h"
 #include "coins.h"
 #include "aim.h"
@@ -1190,6 +1191,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 10);
 		preset.optionChoice("weapon_key_10", "Keyboard key for the Shotgun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 11);
 		preset.optionChoice("hit_effect", "Hit effect (the burst where a shot hits an enemy)", std::vector<const char*>{"Off", "Small sparks", "One burst a shot", "Full (a burst for every pellet)"}, 3);
+		preset.optionChoice("auto_aim", "Auto aim (shots and goop go to the enemy nearest your aim)", std::vector<const char*>{"Off", "Light", "Normal", "Strong"}, 0);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionNumber("chainsaw_time", "Chainsaw time to cut an enemy in half (tenths of a second)", 4, 1, 50, 1);
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
@@ -1403,6 +1405,24 @@ struct FluddWeapons : sms::Mod {
 		     fists.tools.anim ? "Mario's own animations" : "this game can't play his animations for them");
 		eng.leaveCtx    = &chainsaw;
 		eng.leaveBe     = [](void* ctx, SmsObject e) -> bool { return static_cast<saw::Chainsaw*>(ctx)->isCut(e); };
+		autoAim.eng = &eng, autoAim.theirs = &others;
+		eng.autoCtx  = this;
+		eng.autoAim  = [](void* ctx, int pl, int weapon, const shots::V& eye, const shots::V& f, bool crosshair, SmsObject* enemy, shots::V* at) -> bool {
+			return static_cast<FluddWeapons*>(ctx)->autoAimAt(pl, weapon, eye, f, crosshair, 60000.0f, enemy, at);
+		};
+		eng.autoDied      = [](void* ctx, SmsObject e) { static_cast<FluddWeapons*>(ctx)->autoAim.died(e); };
+		chainsaw.steerCtx = this;
+		chainsaw.steer    = [](void* ctx, int pl, const shots::V& at, shots::V* way) {
+			FluddWeapons* self = static_cast<FluddWeapons*>(ctx);
+			if (!self->autoAim.beside(pl, at, way) || self->firstPerson() || !SHOTS_HAS(self->api().player, SmsPlayerApi, set_yaw))
+				return;
+			SmsPlayer m = SmsPlayer(); // he turns to it
+			m.size      = sizeof m;
+			if (self->api().player->get(&m) && m.valid) {
+				const float d = remainderf(atan2f(way->x, way->z) * 57.29578f - m.yaw, 360.0f);
+				self->api().player->set_yaw(m.yaw + fmaxf(-12.0f, fminf(12.0f, d)));
+			}
+		};
 		eng.breakCtx    = &gp;
 		eng.breakFrozen = [](void* ctx, SmsObject e) -> bool { return static_cast<goop::Goop*>(ctx)->shatter(e); };
 		api().core->provide(handle(), "fludd-weapons.goop", 1, &s_goopService);
@@ -1743,6 +1763,8 @@ struct FluddWeapons : sms::Mod {
 				chainsaw.tick(pl, w == W_CHAINSAW && fireNow, w == W_CHAINSAW && P().rHeld && fireNow, t.dt);
 				fists.tick(pl);
 				drawModels(pl, w, s);
+				if (isGoop(w) && P().rHeld && fireNow && autoAim.strength)
+					steerGoop(pl, w, s);
 				if (w == W_PORTAL && P().rHeld && !P().rWas && fireNow) // the Portal gun: R (RT) blue, L (LT) orange
 					firePortal(pl, s, 0);
 				else if (w == W_PORTAL && P().lHeld && !P().lWas && fireNow)
@@ -1773,6 +1795,7 @@ struct FluddWeapons : sms::Mod {
 					}
 				}
 			}
+			autoAim.strength = setting("auto_aim", 0);
 			eng.hitEffect    = setting("hit_effect", 3);
 			eng.normalDefeat = setting("normal_defeat", 0) ? (float)setting("normal_defeat_time", 4) / 10.0f : 0.0f;
 			eng.looksTick(dt);
@@ -1905,6 +1928,84 @@ struct FluddWeapons : sms::Mod {
 		info("loaded");
 #endif
 		return 0;
+	}
+
+	// Auto aim ("auto_aim") for the selected player: the enemy near where he aims, and where to shoot at it
+	autoaim::AutoAim autoAim;
+	bool autoAimAt(int pl, int weapon, const shots::V& eye, shots::V f, bool crosshair, float reach, SmsObject* enemy, shots::V* at)
+	{
+		if (!autoAim.strength)
+			return false;
+		float zoom = 1.0f;
+		if (crosshair && ps[pl & 1].zoomed) { // zoomed in: as far on the screen, so less far round
+			const SmsHeldFluddState s = state();
+			if (s.zoom_fovy > 1.0f)
+				zoom = fminf(1.0f, fmaxf(0.25f, s.zoom_fovy / 60.0f));
+		}
+		if (!crosshair) { // the way he faces
+			SmsPlayer m = SmsPlayer();
+			m.size      = sizeof m;
+			if (!api().player->get(&m) || !m.valid)
+				return false;
+			const float a = m.yaw * (3.14159265f / 180.0f);
+			f = shots::V(sinf(a), 0.0f, cosf(a));
+			reach = fminf(reach, weapon == shots::RIFLE ? 4000.0f : 3000.0f);
+		}
+		const autoaim::Found a = autoAim.find(pl, weapon, eye, f, reach, crosshair, zoom);
+		if (!a.any || a.on)
+			return false;
+		*enemy = a.enemy, *at = a.at;
+		return true;
+	}
+
+	// A goop weapon's stream: its drops as they leave the nozzle sent to that enemy (found 10 times a second)
+	struct GoopAim {
+		bool any = false;
+		shots::V at;
+		double next = 0;
+	};
+	GoopAim goopAim[2];
+	void steerGoop(int pl, int w, const SmsHeldFluddState& s)
+	{
+		GoopAim& g = goopAim[pl & 1];
+		SmsWaterDrop nozzle = SmsWaterDrop();
+		nozzle.size         = sizeof nozzle;
+		if (!ownGoop() || !api().water->nozzle_drop(pl, &nozzle))
+			return;
+		if (eng.time >= g.next || g.next > eng.time + 1.0) {
+			g.next = eng.time + 0.1;
+			const SmsHeldFluddApi* h = heldFluddApi(api());
+			shots::V eye, f;
+			SmsVec3 se, sf;
+			SmsObject o;
+			const bool inView = s.first_person && s.held && HELD_HAS(h, aim) && h->aim && h->aim(&se, &sf);
+			if (inView)
+				eye = shots::V(se), f = shots::V(sf).unit();
+			g.any = (inView || eng.thirdView(shots::SMG, &eye, &f)) && autoAimAt(pl, w, eye, f, inView || (eng.aimOn && pl == 0), 1300.0f, &o, &g.at);
+		}
+		if (!g.any)
+			return;
+		const shots::V from(nozzle.position);
+		const int n = api().water->count();
+		for (int i = 0; i < n; i++) {
+			SmsWaterDrop d = SmsWaterDrop();
+			d.size         = sizeof d;
+			if (!api().water->get(i, &d) || d.landed || goop::kindOfTag(d.tag) != w || (int)((d.tag >> 23) & 1) != (pl & 1))
+				continue;
+			const shots::V p(d.position);
+			const float fast = shots::V(d.velocity).len();
+			if (fast < 1.0f || (p - from).len() > fast * 2.2f + 60.0f)
+				continue; // (on its way already)
+			const shots::V to = g.at - p;
+			const float flat  = sqrtf(to.x * to.x + to.z * to.z);
+			if (to.len() < 40.0f)
+				continue;
+			// a little higher the further it is, as water drops on the way (as the shoulder aim has it)
+			const float up = atan2f(to.y, fmaxf(flat, 1.0f)) + fminf(9.0f, flat < 250.0f ? 0.0f : (flat - 250.0f) * 0.006f) * (3.14159265f / 180.0f);
+			const float k  = flat > 1.0f ? cosf(up) / flat : 0.0f;
+			d.velocity = (shots::V(to.x * k + 0.03f * (eng.random01() - 0.5f), sinf(up) + 0.03f * (eng.random01() - 0.5f), to.z * k + 0.03f * (eng.random01() - 0.5f)).unit() * fast).s();
+			api().water->set(i, &d);
+		}
 	}
 
 	// The Portal gun's shot for the selected player: from FLUDD's nozzle, aimed where the view's aim is

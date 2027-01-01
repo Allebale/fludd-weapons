@@ -481,6 +481,11 @@ struct Engine {
 		float mz[3];
 		if (!inView && muzzle && muzzle(muzzleCtx, player, mz)) // the pack's gun's muzzle
 			from = V(mz[0], mz[1], mz[2]);
+		// auto aim: the enemy near where he aims (not with a rocket jump, nor the Bazooka at his feet)
+		SmsObject autoEnemy = 0;
+		V autoAt;
+		const bool helped = autoAim && !(!inView && s.aimDown) && !(weapon == BAZOOKA && ((s.keyLaunch & 1) || f.y < (s.selfJump > 0.0f ? -0.35f : -0.6f)))
+		                    && autoAim(autoCtx, player, weapon, eye, f, inView || aimOn, &autoEnemy, &autoAt);
 		const bool down = !inView && s.aimDown; // third person rocket jump: straight down from the turned gun
 		if (down)
 			way = V(0.0f, -1.0f, 0.0f);
@@ -495,7 +500,9 @@ struct Engine {
 				SmsVec3 a = from.s(), b = at.s(), hit;
 				if (SHOTS_HAS(api->game, SmsGameApi, ray) && api->game->ray(&a, &b, &hit))
 					at = V(hit);
-			} else
+			} else if (helped && (autoAt - eye).len() <= reachNow)
+				e = autoEnemy, at = autoAt;
+			else
 				e = target(eye, f, reachNow, weapon, s.hitSize, &at);
 			if (weapon == RIFLE) // where the crosshair met what it is aimed at (Brutal Mario's head shots)
 				pl.rifleAim = e, pl.rifleAt = at;
@@ -2321,6 +2328,8 @@ struct Engine {
 			h->hits = 0;
 			api->core->log(mod, SMS_LOG_INFO, "an enemy made a corpse by the %s (Brutal Mario)", kNames[weapon]);
 			api->core->emit(mod, corpseEvent, &sa, sizeof sa);
+			if (autoDied)
+				autoDied(autoCtx, e);
 			return;
 		}
 		if (h->hits >= k.toDefeat) {
@@ -2407,6 +2416,10 @@ struct Engine {
 	// told of each enemy a weapon's shots defeat, where it was (the Coin Magnet)
 	void* defeatCtx = 0;
 	void (*onDefeat)(void* ctx, int player, int weapon, const V& at) = 0;
+	// auto aim (autoaim.h): an enemy near where he aims, and where to shoot at it (`crosshair`: first person or the shoulder aim)
+	bool (*autoAim)(void* ctx, int player, int weapon, const V& eye, const V& f, bool crosshair, SmsObject* enemy, V* at) = 0;
+	void (*autoDied)(void* ctx, SmsObject enemy) = 0; // a corpse now: no more aimed at
+	void* autoCtx = 0;
 	void (*onBody)(void* ctx, int player, SmsObject enemy) = 0; // a Rifle's kill left a corpse (Brutal Mario)
 
 	// a mod's own goop washed by a burst (the goop weapons', goop.h): its own puddles too

@@ -490,10 +490,15 @@ struct Chainsaw {
 		sound(p);
 	}
 
+	void (*steer)(void* ctx, int player, const V& at, V* way) = nullptr;
+	void* steerCtx = nullptr;
 	bool work(int pl, Player& p, const SmsPlayer& m, float dt)
 	{
 		const float a = m.yaw / 57.29578f;
-		const V way(sinf(a), 0, cosf(a)), at(m.position);
+		V way(sinf(a), 0, cosf(a));
+		const V at(m.position);
+		if (steer) // auto aim: to the enemy beside him
+			steer(steerCtx, pl, at, &way);
 		reachOthers(pl, p, at, way);
 		reachBosses(pl, p, at, way);
 		V feet;
