@@ -4,7 +4,7 @@ For the stable game with mod API 1.8 (launcher Stable 1.2.0 and newer). On an ol
 
 ## FLUDD Weapons 1.7.0
 
-- **Auto aim** (a setting, Off at first): Light, Normal or Strong. Shots, goop and the Chainsaw go to the enemy nearest where you aim, in first and third person. It finds the game's enemies and the ones other mods add, such as in Hell's Reckoning, Foreign Body and Dead Man's Noon. The Portal gun and FLUDD's plain water aim as before.
+- **Auto aim** (a setting, Off at first): Light, Normal or Strong. Shots, goop and the Chainsaw go to the enemy nearest where you aim. In third person you don't need to aim: hold R and Mario turns to the nearest enemy and shoots it, while you walk any way you like. It finds the game's enemies and the ones other mods add, such as in Hell's Reckoning, Foreign Body and Dead Man's Noon. The Portal gun and FLUDD's plain water aim as before.
 
 ## FLUDD Weapons 1.6.1
 

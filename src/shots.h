@@ -484,7 +484,7 @@ struct Engine {
 		// auto aim: the enemy near where he aims (not with a rocket jump, nor the Bazooka at his feet)
 		SmsObject autoEnemy = 0;
 		V autoAt;
-		const bool helped = autoAim && !(!inView && s.aimDown) && !(weapon == BAZOOKA && ((s.keyLaunch & 1) || f.y < (s.selfJump > 0.0f ? -0.35f : -0.6f)))
+		const bool helped = autoAim && !(!inView && s.aimDown) && !(weapon == BAZOOKA && (inView || aimOn) && ((s.keyLaunch & 1) || f.y < (s.selfJump > 0.0f ? -0.35f : -0.6f)))
 		                    && autoAim(autoCtx, player, weapon, eye, f, inView || aimOn, &autoEnemy, &autoAt);
 		const bool down = !inView && s.aimDown; // third person rocket jump: straight down from the turned gun
 		if (down)

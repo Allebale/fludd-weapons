@@ -58,6 +58,9 @@ static const char* c_dir(SmsMod*) { return "mod"; }
 static double c_time() { return now; }
 static int c_emit(SmsMod*, uint32_t id, void* d, uint32_t n) { if (id == 77 && n >= sizeof(WeaponHits::Shot)) asked++, hits.onShot(*(WeaponHits::Shot*)d, now); return 1; }
 
+static float turned = 999, camYaw = 0;
+static int p_aim(int on, float yaw, float) { turned = on ? yaw : 999; return 1; }
+static int cam_get(SmsCamera* c) { c->valid = 1, c->position = SmsVec3(), c->target = {sinf(camYaw / 57.3f), 0, cosf(camYaw / 57.3f)}; return 1; }
 static FluddWeapons* mod;
 static shots::V shoot(int w, bool view, int strength)
 {
@@ -68,7 +71,8 @@ static shots::V shoot(int w, bool view, int strength)
 	now += 2, mod->eng.time = now;
 	for (size_t i = 0; i < hits.targets.size(); i++)
 		hits.targets[i].seen = now;
-	drops.clear();
+	drops.clear(), turned = 999;
+	mod->faceLock(0, w, true);
 	assert(mod->eng.fire(0, w, mod->eng.cur(w), s, view) && !drops.empty());
 	shots::V sum;
 	for (size_t i = 0; i < drops.size(); i++)
@@ -90,7 +94,8 @@ int main()
 	c->size = sizeof *c, m->size = sizeof *m, h->size = sizeof *h, p->size = sizeof *p, w->size = sizeof *w, a->size = offsetof(SmsActorApi, kind), g->size = sizeof *g, cf->size = sizeof *cf;
 	c->mod_dir = (decltype(c->mod_dir))c_dir, c->log = (decltype(c->log))c_log, c->time = c_time, c->emit = (decltype(c->emit))c_emit, cf->get_int = (decltype(cf->get_int))c_int;
 	h->magic = SMS_HELD_FLUDD_MAGIC, h->get_state = (decltype(h->get_state))h_state, h->aim = (decltype(h->aim))h_aim;
-	p->get = (decltype(p->get))p_get;
+	p->get = (decltype(p->get))p_get, p->set_aim = p_aim;
+	mem[10][0] = sizeof(SmsCameraApi), ((SmsCameraApi*)mem[10])->get = cam_get, api.camera = (const SmsCameraApi*)mem[10];
 	w->nozzle_drop = (decltype(w->nozzle_drop))w_nozzle, w->emit = (decltype(w->emit))w_emit, w->count = (decltype(w->count))w_count, w->get = (decltype(w->get))w_get, w->set = (decltype(w->set))w_set, w->use = (decltype(w->use))one;
 	a->near = (decltype(a->near))a_near, a->flags = (decltype(a->flags))a_flags, a->hit_size = (decltype(a->hit_size))a_size;
 	g->ray = (decltype(g->ray))g_ray, g->object_position = (decltype(g->object_position))g_pos;
@@ -137,6 +142,43 @@ int main()
 			if (q)
 				assert(off(shoot(guns[i], false, 0), at) > 20);
 		}
+	// all round him, he facing and the camera looking other ways: as far round as the strength has it; he turns to it
+	static const float wide[4] = {0, 45, 90, 180};
+	for (int q = 0; q < 2; q++)
+		for (int i = 0; i < 4; i++)
+			for (int s = 0; s < 4; s++)
+				for (int cam = 0; cam <= 180; cam += 180)
+					for (int deg = -180; deg < 180; deg += 30)
+						for (float dist = 400; dist < 2500; dist += 900) {
+							const float x = dist * sinf(deg / 57.29578f), z = dist * cosf(deg / 57.29578f);
+							if (guns[i] == shots::BAZOOKA && dist < 1000)
+								continue; // (bursts at once: more than this made-up game has)
+							camYaw = cam, foes.clear(), hits.clear(), now += 1;
+							if (q) other(1, x, 30, z); else foes.push_back({{x, 30, z}, 40, 160});
+							const float o = off(shoot(guns[i], false, s), shots::V(x, 110, z));
+							const float a = fminf(abs(deg), fabsf(remainderf(deg - cam, 360)));
+							if (s && a <= wide[s])
+								(o < 2.5f && (deg == -180 ? fabsf(turned) == 40 : fabsf(remainderf(turned - (deg < -40 ? -40 : deg > 40 ? 40 : deg), 360)) < 3)) ? 0 : (printf("MISS mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), abort(), 0);
+							if ((!s || a > wide[s] + 15) && abs(deg) > 30)
+								o > 15 && turned == 999 ? 0 : printf("TAKEN mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), assert(o > 15 && turned == 999);
+							if (s) mod->eng.time = now += 1, mod->faceLock(0, guns[i], false), assert(turned == 999);
+						}
+	camYaw = 0;
+	// one running past him is followed, another a little nearer does not take its place
+	for (int q = 0; q < 2; q++) {
+		foes.clear(), hits.clear(), now += 2, mod->autoAim.strength = 2;
+		for (int t = 0; t < 60; t++) {
+			now += 1 / 30.0, mod->eng.time = now;
+			const float x = -900 + 30 * t;
+			hits.clear(), foes.clear();
+			if (q) other(1, x, 30, 900), t > 20 ? other(2, 0, 30, -700) : (void)0; else { foes.push_back({{x, 30, 900}, 40, 160}); if (t > 20) foes.push_back({{0, 30, -700}, 40, 160}); }
+			mod->faceLock(0, shots::SMG, true);
+			if (t > 2)
+				assert(fabsf(remainderf(turned - atan2f(x, 900) * 57.3f, 360)) < 3);
+		}
+		mod->faceLock(0, shots::SMG, false), assert(turned == 999);
+	}
+	puts("third person ok");
 	// behind a wall: left alone; a body on the ground and a wall's button too; the nearer to the aim of two
 	foes.clear(), hits.clear(), other(1, 100, 30, 1000), wallZ = 500;
 	assert(shoot(shots::SMG, true, 3).x < 0.01f);

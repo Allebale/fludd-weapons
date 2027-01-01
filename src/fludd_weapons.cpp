@@ -1479,6 +1479,7 @@ struct FluddWeapons : sms::Mod {
 				unlocked  = 0; // a new stage: the nozzles' weapons to pick up again (a save state's load keeps them)
 				haveStart = false;
 			}
+			autoAim.newStage();
 			chainsaw.reset(playing);
 			fists.reset();
 			eng.stageReset();
@@ -1758,6 +1759,7 @@ struct FluddWeapons : sms::Mod {
 				const SmsHeldFluddState s = state();
 				if (shotWeapon(w))
 					eng.setStats(w, shotSettings(w)); // (this player's view: first or third person's numbers)
+				faceLock(pl, w, P().rHeld && fireNow);
 				eng.playerTurn(pl, shotWeapon(w) ? w : 0, P().rHeld && fireNow, s.first_person && s.held,
 				               eng.cur(w), eng.curSettings(w));
 				chainsaw.tick(pl, w == W_CHAINSAW && fireNow, w == W_CHAINSAW && P().rHeld && fireNow, t.dt);
@@ -1942,20 +1944,68 @@ struct FluddWeapons : sms::Mod {
 			if (s.zoom_fovy > 1.0f)
 				zoom = fminf(1.0f, fmaxf(0.25f, s.zoom_fovy / 60.0f));
 		}
-		if (!crosshair) { // the way he faces
-			SmsPlayer m = SmsPlayer();
-			m.size      = sizeof m;
-			if (!api().player->get(&m) || !m.valid)
-				return false;
-			const float a = m.yaw * (3.14159265f / 180.0f);
-			f = shots::V(sinf(a), 0.0f, cosf(a));
-			reach = fminf(reach, weapon == shots::RIFLE ? 4000.0f : 3000.0f);
+		if (!crosshair) { // no crosshair: the one he is turned to (faceLock, just before)
+			const autoaim::AutoAim::Lock& k = autoAim.locks[pl & 1];
+			*enemy = k.enemy, *at = k.at;
+			return k.any;
 		}
 		const autoaim::Found a = autoAim.find(pl, weapon, eye, f, reach, crosshair, zoom);
 		if (!a.any || a.on)
 			return false;
 		*enemy = a.enemy, *at = a.at;
 		return true;
+	}
+
+	// Third person without the shoulder aim, R held: the enemy to shoot at round him, and he is turned to it (he still walks
+	// where the stick says)
+	struct Turned {
+		bool on = false;
+		float yaw = 0;
+		double last = -10;
+	};
+	Turned turned[2];
+	void faceLock(int pl, int w, bool firing)
+	{
+		Turned& t = turned[pl & 1];
+		autoaim::AutoAim::Lock& k = autoAim.locks[pl & 1];
+		const bool canTurn  = SHOTS_HAS(api().player, SmsPlayerApi, set_aim);
+		const bool shoulder_ = pl == 0 && eng.aimOn;
+		SmsPlayer m = SmsPlayer();
+		m.size      = sizeof m;
+		if (firing && autoAim.strength && !firstPerson() && !shoulder_ && (isGoop(w) || shotWeapon(w)) && !(w == W_BAZOOKA && thirdRocketDown())
+		    && api().player->get(&m) && m.valid) {
+			autoaim::AutoAim::Ways ways;
+			ways.face = t.on ? t.yaw : m.yaw, ways.cam = 0, ways.haveCam = false;
+			SmsCamera c = SmsCamera();
+			c.size = sizeof c;
+			if (players() == 1 && api().camera && api().camera->get && api().camera->get(&c) && c.valid)
+				ways.cam = autoaim::AutoAim::yawOf(shots::V(c.target) - shots::V(c.position)), ways.haveCam = true;
+			const shots::V eye(m.position.x, m.position.y + 100.0f, m.position.z);
+			float reach = w == W_RIFLE ? 4000.0f : isGoop(w) ? 1300.0f : 3000.0f;
+			if (w == W_SMG || w == W_SHOTGUN)
+				reach = fminf(reach, shots::kSmgReach * fmaxf(0.05f, eng.curSettings(w).range));
+			if (autoAim.around(pl, w, eye, ways, reach).any)
+				t.last = eng.time;
+			// (diving and sliding on his belly: his own way, as the shoulder aim has it)
+			if (k.any && canTurn && !(m.status & 0x800000u) && m.status != 0x891u) {
+				const shots::V to = k.at - eye;
+				const float flat  = sqrtf(to.x * to.x + to.z * to.z), want = autoaim::AutoAim::yawOf(to);
+				if (!t.on)
+					t.yaw = m.yaw;
+				t.yaw += fmaxf(-40.0f, fminf(40.0f, remainderf(want - t.yaw, 360.0f))); // (quickly, not in one jump)
+				const bool back = m.status == 0x444u || m.status == 0x4000445u || m.status == 0x887u || m.status == 0x4000473u; // (aim.h)
+				const float tilt = fmaxf(-50.0f, fminf(60.0f, atan2f(to.y, fmaxf(flat, 30.0f)) * 57.29578f));
+				api().player->set_aim(1, t.yaw + (back ? 180.0f : 0.0f), tilt);
+				t.on = true;
+				return;
+			}
+		} else
+			k = autoaim::AutoAim::Lock();
+		if (t.on && (!k.any || eng.time - t.last > 0.3)) {
+			if (canTurn && !shoulder_) // (the shoulder aim turns him now)
+				api().player->set_aim(0, 0.0f, 0.0f);
+			t.on = false;
+		}
 	}
 
 	// A goop weapon's stream: its drops as they leave the nozzle sent to that enemy (found 10 times a second)

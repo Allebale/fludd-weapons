@@ -118,6 +118,7 @@ struct AutoAim {
 		best.on = crosshair && across <= 0.0f && upward <= 0.0f;
 	}
 
+	void newStage() { bossCount = 0, bossesAt = -10.0, locks[0] = locks[1] = Lock(), lasts[0] = lasts[1] = Last(); }
 	SmsObject bosses[16];
 	int bossCount  = 0;
 	double bossesAt = -10.0;
@@ -184,6 +185,7 @@ struct AutoAim {
 	// its middle, looked for with thin lines round `to` (`span` degrees each way)
 	bool middleOf(uint32_t owner, const V& eye, const Frame& to, float span, float reach, int weapon, int player, V* at)
 	{
+		span = fminf(span, 50.0f);
 		float sa = 0, su = 0, along = 0;
 		int hits = 0;
 		for (int u = -2; u <= 2; u++)
@@ -278,6 +280,150 @@ struct AutoAim {
 					lines.erase(lines.begin() + (long)i);
 		}
 		last.none = eng->time;
+	}
+
+	// ---------------------------------------------------------------- third person, no crosshair
+	// The nearest enemy round Mario, those he faces or the camera looks at before the others: kept (`lock`) till it is
+	// gone, out of reach or another is a good deal nearer. Mario turns to it (the mod's faceLock).
+	static float round(int s) { return s == LIGHT ? 45.0f : s == NORMAL ? 90.0f : 180.0f; } // degrees off those ways
+	struct Lock {
+		bool any = false;
+		SmsObject enemy = 0, body = 0; // what the shot is told it hits, the game's object it is (0: another mod's)
+		uint32_t owner = 0;
+		V at;
+		double looked = -10;
+	};
+	Lock locks[2];
+
+	struct Ways {
+		float face, cam; // degrees (SmsPlayer.yaw's)
+		bool haveCam;
+		float off(float yaw) const
+		{
+			const float a = fabsf(remainderf(yaw - face, 360.0f));
+			return haveCam ? fminf(a, fabsf(remainderf(yaw - cam, 360.0f))) : a;
+		}
+	};
+	static float yawOf(const V& d) { return atan2f(d.x, d.z) * 57.29578f; }
+	// how good a one is, less better; false when it is not to be taken
+	bool worth(const Ways& ways, const V& d, float r, float reach, float* s) const
+	{
+		const float flat = sqrtf(d.x * d.x + d.z * d.z), l = d.len();
+		if (l > reach || fabsf(d.y) > 250.0f + flat * 0.9f)
+			return false;
+		const float a = fmaxf(0.0f, ways.off(yawOf(d)) - atan2f(r, fmaxf(flat, 1.0f)) * 57.29578f);
+		if (a > round(strength) && l > 250.0f) // (one right at him: whichever way)
+			return false;
+		*s = l + a * 12.0f; // (90 degrees round as 11 metres further)
+		return true;
+	}
+	bool spot(const V& eye, const V& c, float tall, V* at) const // where of it is seen
+	{
+		*at = c;
+		if (seen(eye, *at))
+			return true;
+		at->y += tall * 0.35f;
+		return seen(eye, *at);
+	}
+
+	// its place now, if it is still there to be shot at
+	bool still(Lock& k, int player, int weapon, const V& eye, float reach)
+	{
+		V c;
+		float r, tall;
+		if (k.body)
+			return there(k.body) && !isDead(k.body) && eng->middle(k.body, &c, &r, &tall) && (c - eye).len() < reach * 1.1f && spot(eye, c, tall, &k.at);
+		const V d = k.at - eye;
+		return k.owner && d.len() < reach * 1.1f && middleOf(k.owner, eye, Frame(d), atan2f(120.0f, fmaxf(d.len(), 60.0f)) * 57.29578f, reach * 1.1f, weapon, player, &k.at);
+	}
+	SmsObject list[256];
+	int listed = 0;
+	bool there(SmsObject o) const // among the enemies just listed (a dead one's object may be gone)
+	{
+		for (int i = 0; i < listed; i++)
+			if (list[i] == o)
+				return true;
+		for (int i = 0; i < bossCount; i++)
+			if (bosses[i] == o)
+				return true;
+		return false;
+	}
+	bool bossOpen(SmsObject o)
+	{
+		SmsWaterMeter m;
+		return eng->api->actor->kind(o) != SMS_KIND_OTHER && !(eng->meter(o, &m) && !m.open);
+	}
+
+	// Looked for 10 times a second; where it is, each tick
+	const Lock& around(int player, int weapon, const V& eye, const Ways& ways, float reach)
+	{
+		Lock& k = locks[player & 1];
+		if (strength == OFF || !eng->ready()) {
+			k = Lock();
+			return k;
+		}
+		const SmsVec3 e = eye.s();
+		listed          = eng->api->actor->near(&e, reach * 1.1f + 200.0f, SMS_ACTOR_FLAG_SMALL_ENEMY, list, 256);
+		listed          = listed < 256 ? listed : 256;
+		lookForBosses(eye);
+		if (k.any && !still(k, player, weapon, eye, reach))
+			k.any = false;
+		if (k.any && k.body && eng->hasKinds() && eng->kindOf(k.body) != SMS_KIND_SMALL_ENEMY && !bossOpen(k.body))
+			k.any = false;
+		if (eng->time >= k.looked && eng->time - k.looked < (k.any ? 0.25 : 0.1))
+			return k;
+		k.looked = eng->time;
+		float best = 1e9f, s;
+		if (k.any) // another only when it is a good deal nearer
+			best = worth(ways, k.at - eye, 50.0f, reach * 1.1f, &s) ? s * 0.6f : 1e9f;
+		V c, at;
+		float r, tall;
+		for (int i = 0; i < listed + bossCount; i++) {
+			const bool boss   = i >= listed;
+			const SmsObject o = boss ? bosses[i - listed] : list[i];
+			if ((boss ? !bossOpen(o) : isDead(o)) || !eng->middle(o, &c, &r, &tall) || !worth(ways, c - eye, r, reach, &s) || s >= best || !spot(eye, c, tall, &at))
+				continue;
+			const int kd = boss ? eng->api->actor->kind(o) : 0;
+			best = s, k.any = true, k.body = o, k.owner = 0, k.at = at;
+			k.enemy = boss && kd != SMS_KIND_SHADOW_MARIO && kd != SMS_KIND_PROTO_PIRANHA ? 0 : o;
+		}
+		if (!theirs || !theirs->shotEvent)
+			return k;
+		// other mods': lines all round, level, up and down
+		const float far_ = fminf(reach, 2500.0f);
+		int tries = 0;
+		lines.clear();
+		for (int u = -2; u <= 2; u++)
+			for (int a = 0; a < 48; a++) {
+				const float yaw = ways.face + 7.5f * (float)a, p = 15.0f * (float)u / 57.29578f;
+				const V way(sinf(yaw / 57.29578f) * cosf(p), sinf(p), cosf(yaw / 57.29578f) * cosf(p));
+				Line l;
+				l.owner = ask(eye, way, far_, 110.0f, weapon, player, &l.dist);
+				if (!l.owner || !worth(ways, way * (l.dist + 130.0f), 50.0f, reach, &s) || s >= best)
+					continue;
+				l.across = yaw, l.upward = s, l.dist = p; // (its way, how good it is)
+				lines.push_back(l);
+			}
+		while (tries < 6 && !lines.empty()) {
+			size_t pick = 0;
+			for (size_t i = 1; i < lines.size(); i++)
+				if (lines[i].upward < lines[pick].upward)
+					pick = i;
+			const Line l = lines[pick];
+			tries++;
+			const float yaw = l.across / 57.29578f;
+			const V way(sinf(yaw) * cosf(l.dist), sinf(l.dist), cosf(yaw) * cosf(l.dist));
+			float d = 0;
+			if (ask(eye, way, far_, 110.0f, weapon, player, &d) == l.owner
+			    && middleOf(l.owner, eye, Frame(way), atan2f(180.0f, fmaxf(d, 60.0f)) * 57.29578f, far_ + 200.0f, weapon, player, &at)) {
+				k.any = true, k.enemy = k.body = 0, k.owner = l.owner, k.at = at;
+				return k;
+			}
+			for (size_t i = lines.size(); i-- > 0;)
+				if (lines[i].owner == l.owner)
+					lines.erase(lines.begin() + (long)i);
+		}
+		return k;
 	}
 
 	// The enemy to shoot at from `eye` aiming along f: with a crosshair (first person, the shoulder aim), or ahead of
