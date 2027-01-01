@@ -5,6 +5,7 @@ For the stable game with mod API 1.8 (launcher Stable 1.2.0 and newer). On an ol
 ## FLUDD Weapons 1.6.1
 
 - **Hit effect** (a setting): Off, Small sparks, One burst a shot, or Full as before. For the bright burst where a shot hits an enemy, which the Shotgun made one of for every pellet. Bosses keep the game's own.
+- Fixed a crash on games too old for the mod (mod API 1.7 and older): it now stays off there and the game goes on without it. Use v1.0.3 on them.
 
 ## FLUDD Weapons 1.6.0
 

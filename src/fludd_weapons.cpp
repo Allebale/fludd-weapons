@@ -1159,6 +1159,12 @@ struct FluddWeapons : sms::Mod {
 
 	int load() override
 	{
+		// a game older than mod API 1.8 has none of the tools the weapons are made with (and its table of them ends before
+		// where they would be): left out, and the game goes on without the mod
+		if (!SMS_API_HAS(&api(), water) || !SMS_API_HAS(&api(), actor) || !SMS_API_HAS(&api(), models)) {
+			core().log(handle(), SMS_LOG_WARN, "this game is too old for this FLUDD Weapons: it needs mod API 1.8. Update the game, or use FLUDD Weapons 1.0.3");
+			return 1;
+		}
 		preset.addRow();
 		preset.optionBool("weapons", "FLUDD weapons, D-pad left and right", true);
 		preset.optionBool("weapons_from_nozzles", "Weapons picked up in each level (nozzles, coins, fire, shocks and more)", false);
