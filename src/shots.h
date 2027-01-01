@@ -417,7 +417,7 @@ struct Engine {
 
 	// In third person (FLUDD on his back): the aim from about his shoulders the way he faces, or at
 	// the nearest small enemy a little to either side of that
-	// The pack's gun turned to where the player's camera looks ("gun_follows_camera"): the way it points (a unit vector)
+	// The pack's gun turned to where the player's camera looks ("auto_turning"): the way it points (a unit vector)
 	// for each player; not `on`: ahead of Mario
 	struct GunWay {
 		bool on = false;

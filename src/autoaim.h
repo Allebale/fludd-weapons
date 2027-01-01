@@ -285,10 +285,14 @@ struct AutoAim {
 	// ---------------------------------------------------------------- third person, no crosshair
 	// The nearest enemy round Mario, those he faces or the camera looks at before the others: kept (`lock`) till it is
 	// gone, out of reach or another is a good deal nearer. Mario turns to it (the mod's faceLock).
-	static float round(int s) { return s < LIGHT ? 30.0f : s == LIGHT ? 45.0f : s == NORMAL ? 90.0f : 180.0f; } // degrees off those ways
-	// Lowest and Very light: only ahead of him as he starts, let go of once it is out to the side; Lowest: he does not turn
+	static float round(int s) { return s == LOWEST ? 15.0f : s == LOW ? 30.0f : s == LIGHT ? 45.0f : s == NORMAL ? 90.0f : 180.0f; } // degrees off those ways
+	// Lowest and Very light: only ahead of him as he starts, let go of once it is out to the side
 	bool ahead() const { return strength == LOWEST || strength == LOW; }
-	bool turns() const { return strength > LOWEST; }
+	bool turnMario = false; // "auto_turning": Mario turns to the enemy
+	// neither he nor his weapon turns to it: none further round than a shot can leave him for
+	bool limited    = false;
+	float limitFace = 0;
+	bool within(const V& d) const { return !limited || fabsf(remainderf(yawOf(d) - limitFace, 360.0f)) < 75.0f; }
 	struct Lock {
 		bool any = false;
 		SmsObject enemy = 0, body = 0; // what the shot is told it hits, the game's object it is (0: another mod's)
@@ -312,7 +316,7 @@ struct AutoAim {
 	bool worth(const Ways& ways, const V& d, float r, float reach, float* s) const
 	{
 		const float flat = sqrtf(d.x * d.x + d.z * d.z), l = d.len();
-		if (l > reach || fabsf(d.y) > 250.0f + flat * 0.9f)
+		if (!within(d) || l > reach || fabsf(d.y) > 250.0f + flat * 0.9f)
 			return false;
 		const float a = fmaxf(0.0f, ways.off(yawOf(d)) - atan2f(r, fmaxf(flat, 1.0f)) * 57.29578f);
 		if (a > round(strength) && (l > 250.0f || ahead())) // (one right at him: whichever way)
@@ -369,7 +373,7 @@ struct AutoAim {
 		listed          = eng->api->actor->near(&e, reach * 1.1f + 200.0f, SMS_ACTOR_FLAG_SMALL_ENEMY, list, 256);
 		listed          = listed < 256 ? listed : 256;
 		lookForBosses(eye);
-		if (k.any && (!still(k, player, weapon, eye, reach) || (ahead() && ways.off(yawOf(k.at - eye)) > round(strength) + 15.0f)))
+		if (k.any && (!still(k, player, weapon, eye, reach) || !within(k.at - eye) || (ahead() && ways.off(yawOf(k.at - eye)) > round(strength) + 15.0f)))
 			k.any = false;
 		if (k.any && k.body && eng->hasKinds() && eng->kindOf(k.body) != SMS_KIND_SMALL_ENEMY && !bossOpen(k.body))
 			k.any = false;

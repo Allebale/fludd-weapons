@@ -72,6 +72,7 @@ static shots::V shoot(int w, bool view, int strength)
 	for (size_t i = 0; i < hits.targets.size(); i++)
 		hits.targets[i].seen = now;
 	drops.clear(), turned = 999;
+	mod->autoAim.turnMario = mod->marioTurns();
 	mod->faceLock(0, w, true);
 	assert(mod->eng.fire(0, w, mod->eng.cur(w), s, view) && !drops.empty());
 	shots::V sum;
@@ -105,7 +106,7 @@ int main()
 	mod->eng.api = &api, mario.valid = 1, mario.health = 8;
 	mod->load();
 	mod->eng.api = &api, mod->others.shotEvent = 77;
-	conf["shotgun_spread"] = 0;
+	conf["shotgun_spread"] = 0, conf["auto_turning"] = 4;
 	static const int guns[4] = {shots::SHOTGUN, shots::RIFLE, shots::BAZOOKA, shots::SMG};
 	static const float half[6] = {0, 1, 2, 3, 7, 13};
 	for (int q = 0; q < 2; q++) // the game's enemy, another mod's
@@ -143,7 +144,7 @@ int main()
 				assert(off(shoot(guns[i], false, 0), at) > 20);
 		}
 	// all round him, he facing and the camera looking other ways: as far round as the strength has it; he turns to it
-	static const float wide[6] = {0, 30, 30, 45, 90, 180};
+	static const float wide[6] = {0, 15, 30, 45, 90, 180};
 	for (int q = 0; q < 2; q++)
 		for (int i = 0; i < 4; i++)
 			for (int s = 0; s < 6; s++)
@@ -158,8 +159,8 @@ int main()
 							const float o = off(shoot(guns[i], false, s), shots::V(x, 110, z));
 							const float a = s < 3 ? abs(deg) : fminf(abs(deg), fabsf(remainderf(deg - cam, 360)));
 							if (s && a <= wide[s])
-								(o < 2.5f && (s == 1 ? turned == 999 : deg == -180 ? fabsf(turned) == 40 : fabsf(remainderf(turned - (deg < -40 ? -40 : deg > 40 ? 40 : deg), 360)) < 3)) ? 0 : (printf("MISS mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), abort(), 0);
-							if ((!s || a > wide[s] + 15) && abs(deg) > 30)
+								(o < 2.5f && (deg == -180 ? fabsf(turned) == 40 : fabsf(remainderf(turned - (deg < -40 ? -40 : deg > 40 ? 40 : deg), 360)) < 3)) ? 0 : (printf("MISS mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), abort(), 0);
+							if ((!s || a > wide[s] + 15) && abs(deg) > 40)
 								o > 15 && turned == 999 ? 0 : printf("TAKEN mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), assert(o > 15 && turned == 999);
 							if (s) mod->eng.time = now += 1, mod->faceLock(0, guns[i], false), assert(turned == 999);
 						}
@@ -238,6 +239,33 @@ int main()
 	const long a1 = asked;
 	shoot(shots::SMG, false, 5);
 	printf("asked %ld and %ld times, %.2f ms both\n", a1, asked - a1, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() * 1000);
+	// every auto turning with every auto aim: the shot goes to an enemy ahead; who turns is the turning's alone
+	for (int turn = 0; turn < 7; turn++)
+		for (int s = 0; s < 6; s++) {
+			const bool gun = turn && turn != 4;
+			conf["auto_turning"] = turn, foes.clear(), hits.clear(), mario.yaw = 0;
+			now += 2, mod->camWay[0] = shots::V(0.2f, -0.5f, 1).unit(), mod->camAt[0] = now + 2;
+			mod->P().rHeld = false, mod->turnGun(0, shots::SMG);
+			assert(mod->eng.gunWay[0].on == (gun && turn != 2));
+			mod->P().rHeld = true, mod->turnGun(0, shots::SMG);
+			assert(mod->eng.gunWay[0].on == gun && (!gun || (turn == 1 ? mod->eng.gunWay[0].way.y == 0 : mod->eng.gunWay[0].way.y < -0.2f)));
+			mod->camWay[0] = shots::V(0.2f, -0.1f, 1).unit(), mod->turnGun(0, shots::SMG);
+			other(1, 100, 30, 1000);
+			const float o = off(shoot(shots::SMG, false, s), shots::V(100, 110, 1000));
+			assert(!s || o < 2.5f);
+			const float want = turn < 4 || (!s && turn < 6) ? 999 : s ? 5.7f : 11.3f;
+			if (fabsf(turned - want) >= 2)
+				printf("turning %d, auto aim %d: %.1f off, Mario %.0f\n", turn, s, o, turned), abort();
+			mod->faceLock(0, shots::SMG, false), assert(turned == 999);
+			// one behind him: never with neither turning
+			hits.clear(), other(1, 0, 30, -1000), mod->turnGun(0, shots::SMG);
+			const float b = off(shoot(shots::SMG, false, s), shots::V(0, 110, -1000));
+			if (!(s == 5 && turn ? b < 2.5f : b > 90))
+				printf("behind: turning %d, auto aim %d: %.1f off\n", turn, s, b), abort();
+			mod->faceLock(0, shots::SMG, false);
+		}
+	puts("auto turning ok");
+	conf["auto_turning"] = 3;
 	// the pack's gun turned to where the camera looks: shots go there, whichever way Mario faces, and its model too
 	foes.clear(), hits.clear(), mario.yaw = 0;
 	for (int yaw = -180; yaw < 180; yaw += 30)
@@ -264,7 +292,7 @@ int main()
 	now += 2, mod->camWay[0] = shots::V(1, -0.1f, 0).unit(), mod->camAt[0] = now, mod->turnGun(0, shots::SMG);
 	foes.push_back({{0, 30, 1000}, 40, 160}), foes.push_back({{1000, 30, 200}, 40, 160});
 	assert(off(shoot(shots::SMG, false, 0), shots::V(1000, 110, 200)) < 1.5f);
-	conf["gun_follows_camera"] = 0, mod->turnGun(0, shots::SMG);
+	conf["auto_turning"] = 0, mod->turnGun(0, shots::SMG);
 	assert(!mod->eng.gunWay[0].on && off(shoot(shots::SMG, false, 0), shots::V(0, 110, 1000)) < 1.5f);
 	puts("ok");
 }

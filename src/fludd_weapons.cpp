@@ -1198,6 +1198,8 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("weapon_key_10", "Keyboard key for the Shotgun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 11);
 		preset.optionChoice("hit_effect", "Hit effect (the burst where a shot hits an enemy)", std::vector<const char*>{"Off", "Small sparks", "One burst a shot", "Full (a burst for every pellet)"}, 3);
 		preset.optionChoice("auto_aim", "Auto aim (shots and goop go to the enemy nearest your aim)", std::vector<const char*>{"Off", "Lowest", "Very light", "Light", "Normal", "Strong"}, 0);
+		preset.optionChoice("auto_turning", "Auto turning (third person)",
+		                    std::vector<const char*>{"Off", "Weapon left and right", "Weapon while shooting", "Weapon every direction", "Mario to enemies", "Weapon, and Mario to enemies", "Weapon and Mario to the camera"}, 0);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionNumber("chainsaw_time", "Chainsaw time to cut an enemy in half (tenths of a second)", 4, 1, 50, 1);
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
@@ -1208,7 +1210,6 @@ struct FluddWeapons : sms::Mod {
 		preset.optionNumber("melee_defeat", "Punches and kicks to defeat an enemy", 1, 1, 10, 1);
 		preset.optionNumber("melee_push", "Punch and kick push (percent)", 100, 0, 400, 10);
 		preset.optionBool("third_person_weapons", "FLUDD weapons in third person too", true);
-		preset.optionBool("gun_follows_camera", "Weapon packs turn and shoot where the camera looks (third person)", true);
 		preset.optionBool("third_person_models", "Weapon packs in place of FLUDD in third person", true);
 		preset.optionBool("boss_balance", "Weapons made for bosses, not Shadow Mario", true);
 		preset.optionBool("normal_defeat", "FLUDD can defeat enemies", false);
@@ -1421,7 +1422,7 @@ struct FluddWeapons : sms::Mod {
 		chainsaw.steerCtx = this;
 		chainsaw.steer    = [](void* ctx, int pl, const shots::V& at, shots::V* way) {
 			FluddWeapons* self = static_cast<FluddWeapons*>(ctx);
-			if (!self->autoAim.beside(pl, at, way) || !self->autoAim.turns() || self->firstPerson() || !SHOTS_HAS(self->api().player, SmsPlayerApi, set_yaw))
+			if (!self->autoAim.beside(pl, at, way) || !self->autoAim.turnMario || self->firstPerson() || !SHOTS_HAS(self->api().player, SmsPlayerApi, set_yaw))
 				return;
 			SmsPlayer m = SmsPlayer(); // he turns to it
 			m.size      = sizeof m;
@@ -1806,7 +1807,7 @@ struct FluddWeapons : sms::Mod {
 					}
 				}
 			}
-			autoAim.strength = setting("auto_aim", 0);
+			autoAim.strength = setting("auto_aim", 0), autoAim.turnMario = marioTurns();
 			eng.hitEffect    = setting("hit_effect", 3);
 			eng.normalDefeat = setting("normal_defeat", 0) ? (float)setting("normal_defeat_time", 4) / 10.0f : 0.0f;
 			eng.looksTick(dt);
@@ -1971,7 +1972,7 @@ struct FluddWeapons : sms::Mod {
 	// camera looks a little down at Mario as it follows him: that is level for the gun, and further down or up is as the
 	// camera has it. An enemy auto aim is on, or a shot just went to, comes before it.
 	shots::V camWay[2];
-	double camAt[2] = {-10, -10};
+	double camAt[2] = {-10, -10}, gunHeld[2] = {-10, -10};
 	struct Gun {
 		bool on = false; // shown turned
 		shots::V way;    // shown now (the world)
@@ -1985,13 +1986,21 @@ struct FluddWeapons : sms::Mod {
 		const float yaw  = atan2f(cam.x, cam.z), c = cosf(p / k);
 		return shots::V(sinf(yaw) * c, sinf(p / k), cosf(yaw) * c);
 	}
+	// "auto_turning": what turns by itself in third person
+	enum { TURN_OFF = 0, TURN_LEVEL, TURN_SHOOTING, TURN_WEAPON, TURN_MARIO, TURN_WEAPON_MARIO, TURN_ALL_CAMERA };
+	int turning() const { return setting("auto_turning", TURN_OFF); }
+	bool marioTurns() const { return turning() >= TURN_MARIO; }
 	void turnGun(int pl, int w)
 	{
 		pl &= 1;
-		eng.gunWay[pl].on = shotWeapon(w) && !firstPerson() && setting("gun_follows_camera", 1) && setting("third_person_models", 1)
+		const int how = turning();
+		if (P().rHeld)
+			gunHeld[pl] = core().time();
+		const bool turns = how != TURN_OFF && how != TURN_MARIO && (how != TURN_SHOOTING || core().time() - gunHeld[pl] < 0.6);
+		eng.gunWay[pl].on = shotWeapon(w) && !firstPerson() && turns && setting("third_person_models", 1)
 		                    && camWay[pl].len() > 0.5f && core().time() - camAt[pl] < 0.5;
 		if (eng.gunWay[pl].on)
-			eng.gunWay[pl].way = gunWayOf(camWay[pl]);
+			eng.gunWay[pl].way = gunWayOf(how == TURN_LEVEL ? shots::V(camWay[pl].x, -0.1f * sqrtf(camWay[pl].x * camWay[pl].x + camWay[pl].z * camWay[pl].z), camWay[pl].z).unit() : camWay[pl]); // (left and right: always level)
 	}
 	void showGun(int pl, int w, float dt) // after this tick's shot
 	{
@@ -2044,7 +2053,9 @@ struct FluddWeapons : sms::Mod {
 		const bool shoulder_ = pl == 0 && eng.aimOn;
 		SmsPlayer m = SmsPlayer();
 		m.size      = sizeof m;
-		if (firing && autoAim.strength && !firstPerson() && !shoulder_ && (isGoop(w) || shotWeapon(w)) && !(w == W_BAZOOKA && thirdRocketDown())
+		// Mario too to where the camera looks, while he shoots (an enemy auto aim is on comes first)
+		const bool toCamera = turning() == TURN_ALL_CAMERA && camWay[pl & 1].len() > 0.5f && core().time() - camAt[pl & 1] < 0.5;
+		if (firing && (autoAim.strength || toCamera) && !firstPerson() && !shoulder_ && (isGoop(w) || shotWeapon(w)) && !(w == W_BAZOOKA && thirdRocketDown())
 		    && api().player->get(&m) && m.valid) {
 			autoaim::AutoAim::Ways ways;
 			ways.face = t.on ? (autoAim.ahead() ? t.start : t.yaw) : m.yaw, ways.cam = 0, ways.haveCam = false;
@@ -2056,15 +2067,19 @@ struct FluddWeapons : sms::Mod {
 					ways.face = ways.cam;
 			} else if (players() == 1 && !autoAim.ahead() && api().camera && api().camera->get && api().camera->get(&c) && c.valid)
 				ways.cam = autoaim::AutoAim::yawOf(shots::V(c.target) - shots::V(c.position)), ways.haveCam = true;
+			if (toCamera && autoAim.ahead())
+				ways.face = autoaim::AutoAim::yawOf(camWay[pl & 1]);
+			autoAim.limited   = !(autoAim.turnMario && canTurn) && !eng.gunWay[pl & 1].on;
+			autoAim.limitFace = m.yaw;
 			const shots::V eye(m.position.x, m.position.y + 100.0f, m.position.z);
 			float reach = w == W_RIFLE ? 4000.0f : isGoop(w) ? 1300.0f : 3000.0f;
 			if (w == W_SMG || w == W_SHOTGUN)
 				reach = fminf(reach, shots::kSmgReach * fmaxf(0.05f, eng.curSettings(w).range));
-			if (autoAim.around(pl, w, eye, ways, reach).any)
+			if (autoAim.around(pl, w, eye, ways, reach).any || toCamera)
 				t.last = eng.time;
 			// (diving and sliding on his belly: his own way, as the shoulder aim has it)
-			if (k.any && canTurn && autoAim.turns() && !(m.status & 0x800000u) && m.status != 0x891u) {
-				const shots::V to = k.at - eye;
+			if ((k.any || toCamera) && canTurn && autoAim.turnMario && !(m.status & 0x800000u) && m.status != 0x891u) {
+				const shots::V to = k.any ? k.at - eye : gunWayOf(camWay[pl & 1]) * 1000.0f;
 				const float flat  = sqrtf(to.x * to.x + to.z * to.z), want = autoaim::AutoAim::yawOf(to);
 				if (!t.on)
 					t.yaw = t.start = m.yaw;
@@ -2077,7 +2092,7 @@ struct FluddWeapons : sms::Mod {
 			}
 		} else
 			k = autoaim::AutoAim::Lock();
-		if (t.on && (!k.any || !autoAim.turns() || eng.time - t.last > 0.3)) {
+		if (t.on && ((!k.any && !toCamera) || !autoAim.turnMario || !firing || eng.time - t.last > 0.3)) {
 			if (canTurn && !shoulder_) // (the shoulder aim turns him now)
 				api().player->set_aim(0, 0.0f, 0.0f);
 			t.on = false;
