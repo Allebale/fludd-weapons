@@ -1191,7 +1191,7 @@ struct FluddWeapons : sms::Mod {
 		preset.optionChoice("weapon_key_9", "Keyboard key for the Chainsaw", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 10);
 		preset.optionChoice("weapon_key_10", "Keyboard key for the Shotgun", std::vector<const char*>(kKeyChoices, kKeyChoices + 12), 11);
 		preset.optionChoice("hit_effect", "Hit effect (the burst where a shot hits an enemy)", std::vector<const char*>{"Off", "Small sparks", "One burst a shot", "Full (a burst for every pellet)"}, 3);
-		preset.optionChoice("auto_aim", "Auto aim (shots and goop go to the enemy nearest your aim)", std::vector<const char*>{"Off", "Light", "Normal", "Strong"}, 0);
+		preset.optionChoice("auto_aim", "Auto aim (shots and goop go to the enemy nearest your aim)", std::vector<const char*>{"Off", "Lowest", "Very light", "Light", "Normal", "Strong"}, 0);
 		preset.optionBool("weapons_defeat", "FLUDD weapons can defeat enemies", true);
 		preset.optionNumber("chainsaw_time", "Chainsaw time to cut an enemy in half (tenths of a second)", 4, 1, 50, 1);
 		preset.optionNumber("chainsaw_halves", "Chainsaw halves lie there (seconds, 0 no halves)", 5, 0, 60, 1);
@@ -1414,7 +1414,7 @@ struct FluddWeapons : sms::Mod {
 		chainsaw.steerCtx = this;
 		chainsaw.steer    = [](void* ctx, int pl, const shots::V& at, shots::V* way) {
 			FluddWeapons* self = static_cast<FluddWeapons*>(ctx);
-			if (!self->autoAim.beside(pl, at, way) || self->firstPerson() || !SHOTS_HAS(self->api().player, SmsPlayerApi, set_yaw))
+			if (!self->autoAim.beside(pl, at, way) || !self->autoAim.turns() || self->firstPerson() || !SHOTS_HAS(self->api().player, SmsPlayerApi, set_yaw))
 				return;
 			SmsPlayer m = SmsPlayer(); // he turns to it
 			m.size      = sizeof m;
@@ -1960,7 +1960,7 @@ struct FluddWeapons : sms::Mod {
 	// where the stick says)
 	struct Turned {
 		bool on = false;
-		float yaw = 0;
+		float yaw = 0, start = 0; // start: the way he faced as he was first turned
 		double last = -10;
 	};
 	Turned turned[2];
@@ -1975,10 +1975,10 @@ struct FluddWeapons : sms::Mod {
 		if (firing && autoAim.strength && !firstPerson() && !shoulder_ && (isGoop(w) || shotWeapon(w)) && !(w == W_BAZOOKA && thirdRocketDown())
 		    && api().player->get(&m) && m.valid) {
 			autoaim::AutoAim::Ways ways;
-			ways.face = t.on ? t.yaw : m.yaw, ways.cam = 0, ways.haveCam = false;
+			ways.face = t.on ? (autoAim.ahead() ? t.start : t.yaw) : m.yaw, ways.cam = 0, ways.haveCam = false;
 			SmsCamera c = SmsCamera();
 			c.size = sizeof c;
-			if (players() == 1 && api().camera && api().camera->get && api().camera->get(&c) && c.valid)
+			if (players() == 1 && !autoAim.ahead() && api().camera && api().camera->get && api().camera->get(&c) && c.valid)
 				ways.cam = autoaim::AutoAim::yawOf(shots::V(c.target) - shots::V(c.position)), ways.haveCam = true;
 			const shots::V eye(m.position.x, m.position.y + 100.0f, m.position.z);
 			float reach = w == W_RIFLE ? 4000.0f : isGoop(w) ? 1300.0f : 3000.0f;
@@ -1987,11 +1987,11 @@ struct FluddWeapons : sms::Mod {
 			if (autoAim.around(pl, w, eye, ways, reach).any)
 				t.last = eng.time;
 			// (diving and sliding on his belly: his own way, as the shoulder aim has it)
-			if (k.any && canTurn && !(m.status & 0x800000u) && m.status != 0x891u) {
+			if (k.any && canTurn && autoAim.turns() && !(m.status & 0x800000u) && m.status != 0x891u) {
 				const shots::V to = k.at - eye;
 				const float flat  = sqrtf(to.x * to.x + to.z * to.z), want = autoaim::AutoAim::yawOf(to);
 				if (!t.on)
-					t.yaw = m.yaw;
+					t.yaw = t.start = m.yaw;
 				t.yaw += fmaxf(-40.0f, fminf(40.0f, remainderf(want - t.yaw, 360.0f))); // (quickly, not in one jump)
 				const bool back = m.status == 0x444u || m.status == 0x4000445u || m.status == 0x887u || m.status == 0x4000473u; // (aim.h)
 				const float tilt = fmaxf(-50.0f, fminf(60.0f, atan2f(to.y, fmaxf(flat, 30.0f)) * 57.29578f));
@@ -2001,7 +2001,7 @@ struct FluddWeapons : sms::Mod {
 			}
 		} else
 			k = autoaim::AutoAim::Lock();
-		if (t.on && (!k.any || eng.time - t.last > 0.3)) {
+		if (t.on && (!k.any || !autoAim.turns() || eng.time - t.last > 0.3)) {
 			if (canTurn && !shoulder_) // (the shoulder aim turns him now)
 				api().player->set_aim(0, 0.0f, 0.0f);
 			t.on = false;

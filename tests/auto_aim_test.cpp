@@ -107,10 +107,10 @@ int main()
 	mod->eng.api = &api, mod->others.shotEvent = 77;
 	conf["shotgun_spread"] = 0;
 	static const int guns[4] = {shots::SHOTGUN, shots::RIFLE, shots::BAZOOKA, shots::SMG};
-	static const float half[4] = {0, 3, 7, 13};
+	static const float half[6] = {0, 1, 2, 3, 7, 13};
 	for (int q = 0; q < 2; q++) // the game's enemy, another mod's
 		for (int i = 0; i < 4; i++)
-			for (int s = 0; s < 4; s++)
+			for (int s = 0; s < 6; s++)
 				for (int deg = 0; deg <= 20; deg += 5) {
 					const float x = 1000 * tanf(deg / 57.3f);
 					foes.clear(), hits.clear();
@@ -121,7 +121,7 @@ int main()
 					const shots::V way = shoot(guns[i], true, s);
 					const float o = off(way, shots::V(x, 110, 1000));
 					const float edge = deg - atan2f(q ? 45 : 40, 1000) * 57.3f;
-					if (s && deg && edge < half[s] - 0.6f)
+					if (s && deg && edge < half[s] - 0.3f)
 						o < 1.2f ? 0 : printf("MISS  mod %d gun %d strength %d, %d degrees off: %.1f from it\n", q, guns[i], s, deg, o), assert(o < 1.2f);
 					if (!s || edge > half[s] + 2.5f) // left as it was aimed (the Rifle has its own small help)
 						assert(way.z > 0.998f || (guns[i] == shots::RIFLE && deg < 6));
@@ -136,17 +136,17 @@ int main()
 			else
 				other(1, 577, 230, 1000);
 			const shots::V at(577, 310, 1000);
-			const float normal = off(shoot(guns[i], false, 2), at);
+			const float normal = off(shoot(guns[i], false, 4), at);
 			printf("third person, mod %d gun %d: %.1f off\n", q, guns[i], normal);
 			assert(normal < 2.0f);
 			if (q)
 				assert(off(shoot(guns[i], false, 0), at) > 20);
 		}
 	// all round him, he facing and the camera looking other ways: as far round as the strength has it; he turns to it
-	static const float wide[4] = {0, 45, 90, 180};
+	static const float wide[6] = {0, 30, 30, 45, 90, 180};
 	for (int q = 0; q < 2; q++)
 		for (int i = 0; i < 4; i++)
-			for (int s = 0; s < 4; s++)
+			for (int s = 0; s < 6; s++)
 				for (int cam = 0; cam <= 180; cam += 180)
 					for (int deg = -180; deg < 180; deg += 30)
 						for (float dist = 400; dist < 2500; dist += 900) {
@@ -156,9 +156,9 @@ int main()
 							camYaw = cam, foes.clear(), hits.clear(), now += 1;
 							if (q) other(1, x, 30, z); else foes.push_back({{x, 30, z}, 40, 160});
 							const float o = off(shoot(guns[i], false, s), shots::V(x, 110, z));
-							const float a = fminf(abs(deg), fabsf(remainderf(deg - cam, 360)));
+							const float a = s < 3 ? abs(deg) : fminf(abs(deg), fabsf(remainderf(deg - cam, 360)));
 							if (s && a <= wide[s])
-								(o < 2.5f && (deg == -180 ? fabsf(turned) == 40 : fabsf(remainderf(turned - (deg < -40 ? -40 : deg > 40 ? 40 : deg), 360)) < 3)) ? 0 : (printf("MISS mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), abort(), 0);
+								(o < 2.5f && (s == 1 ? turned == 999 : deg == -180 ? fabsf(turned) == 40 : fabsf(remainderf(turned - (deg < -40 ? -40 : deg > 40 ? 40 : deg), 360)) < 3)) ? 0 : (printf("MISS mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), abort(), 0);
 							if ((!s || a > wide[s] + 15) && abs(deg) > 30)
 								o > 15 && turned == 999 ? 0 : printf("TAKEN mod %d gun %d strength %d cam %d deg %d dist %.0f: %.1f off, turned %.0f\n", q, guns[i], s, cam, deg, dist, o, turned), assert(o > 15 && turned == 999);
 							if (s) mod->eng.time = now += 1, mod->faceLock(0, guns[i], false), assert(turned == 999);
@@ -166,7 +166,7 @@ int main()
 	camYaw = 0;
 	// one running past him is followed, another a little nearer does not take its place
 	for (int q = 0; q < 2; q++) {
-		foes.clear(), hits.clear(), now += 2, mod->autoAim.strength = 2;
+		foes.clear(), hits.clear(), now += 2, mod->autoAim.strength = 4;
 		for (int t = 0; t < 60; t++) {
 			now += 1 / 30.0, mod->eng.time = now;
 			const float x = -900 + 30 * t;
@@ -181,31 +181,31 @@ int main()
 	puts("third person ok");
 	// behind a wall: left alone; a body on the ground and a wall's button too; the nearer to the aim of two
 	foes.clear(), hits.clear(), other(1, 100, 30, 1000), wallZ = 500;
-	assert(shoot(shots::SMG, true, 3).x < 0.01f);
+	assert(shoot(shots::SMG, true, 5).x < 0.01f);
 	wallZ = 0, hits.clear(), other(0x400001, 100, 30, 1000), other(0x600002, -100, 30, 1000);
-	assert(fabsf(shoot(shots::SMG, true, 3).x) < 0.01f);
+	assert(fabsf(shoot(shots::SMG, true, 5).x) < 0.01f);
 	hits.clear(), other(1, 180, 30, 1000), other(2, -100, 30, 1000);
-	assert(off(shoot(shots::SMG, true, 3), shots::V(-100, 110, 1000)) < 1.5f);
+	assert(off(shoot(shots::SMG, true, 5), shots::V(-100, 110, 1000)) < 1.5f);
 	foes.push_back({{70, 30, 1000}, 20, 160});
-	assert(off(shoot(shots::SMG, true, 3), shots::V(70, 110, 1000)) < 1.5f);
+	assert(off(shoot(shots::SMG, true, 5), shots::V(70, 110, 1000)) < 1.5f);
 	// one he is on already, aimed at its head: his own aim kept
 	foes.clear(), hits.clear(), other(1, 10, 30, 1000), look = shots::V(0, 0.06f, 1).unit().s();
-	assert(shoot(shots::SMG, true, 3).y > 0.06f);
+	assert(shoot(shots::SMG, true, 5).y > 0.06f);
 	look = shots::V(0, 0, 1).s();
 	// a dead one rolling about: left alone
 	foes.push_back({{100, 30, 1000}, 40, 160}), hits.clear(), mod->autoAim.died((SmsObject)1);
-	assert(shoot(shots::SMG, true, 3).x < 0.01f);
+	assert(shoot(shots::SMG, true, 5).x < 0.01f);
 	now += 20;
 	// the rocket jump at his feet: left alone
 	look = shots::V(0, -0.9f, 0.4f).unit().s(), foes[0] = {{0, -200, 300}, 40, 160};
-	assert(shoot(shots::BAZOOKA, true, 3).y < -0.85f);
+	assert(shoot(shots::BAZOOKA, true, 5).y < -0.85f);
 	look = shots::V(0, 0, 1).s();
 	// the Chainsaw: to the one beside him
 	for (int q = 0; q < 2; q++) {
 		foes.clear(), hits.clear();
 		if (q) other(1, 120, 0, 160); else foes.push_back({{120, 0, 160}, 40, 100});
 		shots::V way(0, 0, 1);
-		mod->autoAim.strength = 2;
+		mod->autoAim.strength = 4;
 		const bool got = mod->autoAim.beside(0, shots::V(0, 0, 0), &way);
 		printf("chainsaw, mod %d: %d, %.2f\n", q, got, way.x);
 		assert(got && way.x > 0.4f && way.x < 0.8f);
@@ -222,7 +222,7 @@ int main()
 			w_nozzle(0, &d), d.position.z = i ? 300 : 20, d.tag = goop::tagOf(0, 5);
 			drops.push_back(d);
 		}
-		mod->autoAim.strength = 2, hs.first_person = hs.held = 1;
+		mod->autoAim.strength = 4, hs.first_person = hs.held = 1;
 		printf("goop of its own: %d\n", (int)mod->ownGoop());
 		mod->steerGoop(0, 5, hs);
 		const shots::V v(drops[0].velocity);
@@ -234,9 +234,9 @@ int main()
 	for (int i = 0; i < 60; i++) other(1 + i, 100.0f * i, 30, -1000);
 	asked = 0;
 	const std::chrono::steady_clock::time_point t = std::chrono::steady_clock::now();
-	shoot(shots::SMG, true, 3);
+	shoot(shots::SMG, true, 5);
 	const long a1 = asked;
-	shoot(shots::SMG, false, 3);
+	shoot(shots::SMG, false, 5);
 	printf("asked %ld and %ld times, %.2f ms both\n", a1, asked - a1, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() * 1000);
 	puts("ok");
 }

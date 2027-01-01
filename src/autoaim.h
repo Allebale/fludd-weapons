@@ -12,7 +12,7 @@ namespace autoaim {
 
 using shots::V;
 
-enum Strength { OFF = 0, LIGHT, NORMAL, STRONG };
+enum Strength { OFF = 0, LOWEST, LOW, LIGHT, NORMAL, STRONG }; // ("auto_aim")
 
 struct Found {
 	SmsObject enemy = 0; // the game's (0: another mod's, or a boss only aimed at)
@@ -48,9 +48,9 @@ struct AutoAim {
 	}
 
 	// how far off the aim an enemy may be (degrees): with a crosshair; in third person without one, across and up or down
-	static float cone(int s) { return s == LIGHT ? 3.0f : s == NORMAL ? 7.0f : 13.0f; }
-	static float wide(int s) { return s == LIGHT ? 20.0f : s == NORMAL ? 32.0f : 45.0f; }
-	static float high(int s) { return s == LIGHT ? 14.0f : s == NORMAL ? 22.0f : 32.0f; }
+	static float cone(int s) { return s == LOWEST ? 1.0f : s == LOW ? 2.0f : s == LIGHT ? 3.0f : s == NORMAL ? 7.0f : 13.0f; }
+	static float wide(int s) { return s == LOWEST ? 5.0f : s == LOW ? 12.0f : s == LIGHT ? 20.0f : s == NORMAL ? 32.0f : 45.0f; }
+	static float high(int s) { return s <= LIGHT ? 14.0f : s == NORMAL ? 22.0f : 32.0f; }
 
 	// the way `across` and `up` degrees off f
 	struct Frame {
@@ -285,7 +285,10 @@ struct AutoAim {
 	// ---------------------------------------------------------------- third person, no crosshair
 	// The nearest enemy round Mario, those he faces or the camera looks at before the others: kept (`lock`) till it is
 	// gone, out of reach or another is a good deal nearer. Mario turns to it (the mod's faceLock).
-	static float round(int s) { return s == LIGHT ? 45.0f : s == NORMAL ? 90.0f : 180.0f; } // degrees off those ways
+	static float round(int s) { return s < LIGHT ? 30.0f : s == LIGHT ? 45.0f : s == NORMAL ? 90.0f : 180.0f; } // degrees off those ways
+	// Lowest and Very light: only ahead of him as he starts, let go of once it is out to the side; Lowest: he does not turn
+	bool ahead() const { return strength == LOWEST || strength == LOW; }
+	bool turns() const { return strength > LOWEST; }
 	struct Lock {
 		bool any = false;
 		SmsObject enemy = 0, body = 0; // what the shot is told it hits, the game's object it is (0: another mod's)
@@ -312,7 +315,7 @@ struct AutoAim {
 		if (l > reach || fabsf(d.y) > 250.0f + flat * 0.9f)
 			return false;
 		const float a = fmaxf(0.0f, ways.off(yawOf(d)) - atan2f(r, fmaxf(flat, 1.0f)) * 57.29578f);
-		if (a > round(strength) && l > 250.0f) // (one right at him: whichever way)
+		if (a > round(strength) && (l > 250.0f || ahead())) // (one right at him: whichever way)
 			return false;
 		*s = l + a * 12.0f; // (90 degrees round as 11 metres further)
 		return true;
@@ -366,7 +369,7 @@ struct AutoAim {
 		listed          = eng->api->actor->near(&e, reach * 1.1f + 200.0f, SMS_ACTOR_FLAG_SMALL_ENEMY, list, 256);
 		listed          = listed < 256 ? listed : 256;
 		lookForBosses(eye);
-		if (k.any && !still(k, player, weapon, eye, reach))
+		if (k.any && (!still(k, player, weapon, eye, reach) || (ahead() && ways.off(yawOf(k.at - eye)) > round(strength) + 15.0f)))
 			k.any = false;
 		if (k.any && k.body && eng->hasKinds() && eng->kindOf(k.body) != SMS_KIND_SMALL_ENEMY && !bossOpen(k.body))
 			k.any = false;
